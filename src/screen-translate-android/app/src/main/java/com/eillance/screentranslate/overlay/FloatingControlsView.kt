@@ -10,13 +10,14 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import com.eillance.screentranslate.R
 import com.eillance.screentranslate.controls.FloatingAction
 import kotlin.math.abs
 
 /**
  * The floating buttons, stacked vertically in one window so they move together.
  * Tap = the button's action, long-press on translate = switch mode, drag anywhere = move.
- * Glyphs are drawn in code so no image assets are needed.
+ * The translate button shows the app's icon (it means translate); the other glyphs are drawn in code.
  */
 @SuppressLint("ViewConstructor")
 class FloatingControlsView(
@@ -46,8 +47,10 @@ class FloatingControlsView(
   private val glyph = Paint(Paint.ANTI_ALIAS_FLAG).apply {
     color = Color.WHITE; strokeWidth = 2.5f * density; strokeCap = Paint.Cap.ROUND; style = Paint.Style.STROKE
   }
+  // The app icon's monochrome artwork: its "A" is cut out, so the button's colour shows through.
+  private val appIcon = context.getDrawable(R.drawable.ic_notification)!!.mutate()
   private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-    color = Color.WHITE; textAlign = Paint.Align.CENTER; textSize = 15 * density; isFakeBoldText = true
+    color = Color.WHITE; textAlign = Paint.Align.CENTER; textSize = 11 * density; isFakeBoldText = true
   }
   private val spinner = Paint(Paint.ANTI_ALIAS_FLAG).apply {
     style = Paint.Style.STROKE; strokeWidth = 3 * density; color = Color.WHITE
@@ -96,7 +99,12 @@ class FloatingControlsView(
     val s = r * 0.36f
     when (action) {
       FloatingAction.TRANSLATE -> {
-        canvas.drawText(if (continuous) "A∞" else "文A", cx, cy + label.textSize / 3, label)
+        val half = r * 0.62f
+        val top = if (continuous) cy - half - r * 0.12f else cy - half
+        appIcon.setBounds((cx - half).toInt(), top.toInt(), (cx + half).toInt(), (top + 2 * half).toInt())
+        appIcon.draw(canvas)
+        // Continuous mode keeps its sign under the icon (the colour alone would not tell it apart).
+        if (continuous) canvas.drawText("∞", cx, cy + r * 0.78f, label)
         if (busy) {
           val inset = 3 * density
           rect.set(cx - r + inset, cy - r + inset, cx + r - inset, cy + r - inset)
