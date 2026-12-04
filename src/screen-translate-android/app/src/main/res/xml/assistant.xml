@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lets the user pick Screen Translate as the digital assistant app. The recognizer is a stub:
+     Android does not list an assistant without one. -->
+<voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
+  android:sessionService="com.eillance.screentranslate.assist.AssistantSessionService"
+  android:recognitionService="com.eillance.screentranslate.assist.AssistRecognitionService"
+  android:settingsActivity="com.eillance.screentranslate.ui.MainActivity"
+  android:supportsAssist="true"
+  android:supportsLaunchVoiceAssistFromKeyguard="false" />

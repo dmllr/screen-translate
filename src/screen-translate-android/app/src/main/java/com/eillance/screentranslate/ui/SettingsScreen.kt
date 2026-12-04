@@ -1,5 +1,10 @@
 package com.eillance.screentranslate.ui
 
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.provider.Settings
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,11 +22,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.eillance.screentranslate.app
+import com.eillance.screentranslate.assist.AssistantService
 import com.eillance.screentranslate.models.PackState
 import com.eillance.screentranslate.models.StaticCatalog
 import kotlin.math.roundToInt
@@ -85,6 +95,8 @@ fun SettingsScreen(contentPadding: PaddingValues, onOpenLicenses: () -> Unit, mo
       ) { v -> app.settings.update { it.copy(overlayOpacity = v) } }
     }
 
+    AssistantSection()
+
     SectionCard("About") {
       Text(
         "Screen Translate ${BuildConfig.VERSION_NAME}. Built on open-source software and openly licensed models.",
@@ -109,4 +121,44 @@ private fun LabeledSlider(
     description?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     Slider(value = value, onValueChange = onChange, valueRange = range, steps = steps)
   }
+}
+
+@Composable
+private fun AssistantSection() {
+  val context = LocalContext.current
+  var selected by remember { mutableStateOf(AssistantService.isSelected(context)) }
+  // The choice is made in the system settings, so look again whenever the user comes back.
+  LifecycleResumeEffect(Unit) {
+    selected = AssistantService.isSelected(context)
+    onPauseOrDispose { }
+  }
+  SectionCard("Assistant") {
+    Text(
+      if (selected) "Screen Translate is your assistant app." else "Screen Translate is not your assistant app.",
+      color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+    )
+    Text(
+      "Optional. As the assistant, the assist gesture (swipe from a bottom corner) or button shows the " +
+        "floating button, or translates the screen when the button is already there. Translation and " +
+        "screenshots then work without screen recording. Turn on \"Use screenshot\" in the assistant " +
+        "settings. It replaces your current assistant, including its voice input.",
+      style = MaterialTheme.typography.bodySmall,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    OutlinedButton(onClick = { openAssistantSettings(context) }) { Text("Open assistant settings") }
+  }
+}
+
+private fun openAssistantSettings(context: Context) {
+  // The digital assistant picker on most devices; the default apps list as a fallback.
+  val candidates = listOf(Settings.ACTION_VOICE_INPUT_SETTINGS, Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)
+  for (action in candidates) {
+    try {
+      context.startActivity(Intent(action))
+      return
+    } catch (_: ActivityNotFoundException) {
+      continue
+    }
+  }
+  Toast.makeText(context, "This device has no assistant settings screen", Toast.LENGTH_LONG).show()
 }

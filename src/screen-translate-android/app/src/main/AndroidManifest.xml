@@ -81,5 +81,39 @@
         android:resource="@xml/screenshot_paths" />
     </provider>
 
+    <!-- Optional digital assistant: selected by the user in the system's default apps. -->
+    <service
+      android:name=".assist.AssistantService"
+      android:exported="true"
+      android:label="@string/app_name"
+      android:permission="android.permission.BIND_VOICE_INTERACTION">
+      <meta-data
+        android:name="android.voice_interaction"
+        android:resource="@xml/assistant" />
+      <intent-filter>
+        <action android:name="android.service.voice.VoiceInteractionService" />
+      </intent-filter>
+    </service>
+
+    <service
+      android:name=".assist.AssistantSessionService"
+      android:exported="true"
+      android:permission="android.permission.BIND_VOICE_INTERACTION" />
+
+    <!-- Exported without a permission like every recognizer, since apps bind to it; it only
+         answers with an error. -->
+    <service
+      android:name=".assist.AssistRecognitionService"
+      android:exported="true"
+      android:label="@string/app_name"
+      tools:ignore="ExportedService">
+      <intent-filter>
+        <action android:name="android.speech.RecognitionService" />
+        <category android:name="android.intent.category.DEFAULT" />
+      </intent-filter>
+      <meta-data
+        android:name="android.speech"
+        android:resource="@xml/recognition_service" />
+    </service>
   </application>
 </manifest>

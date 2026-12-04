@@ -29,6 +29,10 @@ import androidx.core.content.IntentCompat
 import androidx.core.graphics.createBitmap
 import com.eillance.screentranslate.R
 import com.eillance.screentranslate.app
+import com.eillance.screentranslate.assist.AssistScreenshots
+import com.eillance.screentranslate.assist.AssistShot
+import com.eillance.screentranslate.assist.AssistantService
+import com.eillance.screentranslate.controls.CaptureRoute
 import com.eillance.screentranslate.controls.ControlsState
 import com.eillance.screentranslate.controls.FloatingAction
 import com.eillance.screentranslate.controls.FloatingButtons
@@ -64,7 +68,8 @@ import java.util.concurrent.Executors
  * screen recording (MediaProjection).
  *
  * The buttons stay up until the user hides them. Screen images come from the recording, which
- * the user starts from the buttons.
+ * the user starts from the buttons, or, when the app is the system assistant, from assist
+ * screenshots, which need no recording ([FloatingButtons.routeFor]).
  *
  * Tap mode:        translate → hide our windows → grab a clean frame → OCR + translate → show.
  * Continuous mode: poll recorded frames and compare them with a reference captured with the
@@ -99,6 +104,7 @@ class ScreenTranslateService : Service() {
   private val changeDetector = ChangeDetector()
 
   private val continuous get() = app.settings.current.mode == TranslateMode.CONTINUOUS
+  private val route get() = FloatingButtons.routeFor(recording != null, AssistantService.active.value, continuous)
 
   override fun onBind(intent: Intent?): IBinder? = null
 
@@ -125,6 +131,7 @@ class ScreenTranslateService : Service() {
         app.settings.update { it.copy(floatingEnabled = false) }
         stopSelf()
       }
+      ACTION_ASSIST_GESTURE -> if (overlay.isAttached) translateAgain() else showControls()
       ACTION_STOP_RECORDING -> stopRecording()
       ACTION_PROJECTION_RESULT -> onProjectionResult(intent)
     }
@@ -146,11 +153,13 @@ class ScreenTranslateService : Service() {
     scope.launch {
       app.settings.state.distinctUntilChangedBy { it.mode }.collect { applyMode(it.mode) }
     }
+    scope.launch { AssistantService.active.collect { refreshControls() } }
   }
 
   private fun refreshControls() {
     val state = ControlsState(
       recording = recording != null,
+      assistant = AssistantService.active.value,
       overlayShowing = overlay.translations.isShowingSomething,
       continuous = continuous,
     )
@@ -170,11 +179,18 @@ class ScreenTranslateService : Service() {
   }
 
   private fun translate() {
-    when {
-      recording == null -> requestRecording()
-      continuous -> reference = null  // force a refresh on the next tick
-      else -> scope.launch { translateOnce() }
+    when (route) {
+      CaptureRoute.START_RECORDING -> requestRecording()
+      CaptureRoute.RECORDING, CaptureRoute.ASSIST ->
+        if (continuous) reference = null  // force a refresh on the next tick
+        else scope.launch { translateOnce() }
     }
+  }
+
+  /** The assist gesture: always a fresh translation, even if one is showing. */
+  private fun translateAgain() {
+    if (!continuous && overlay.translations.isShowingSomething) clearOverlay()
+    translate()
   }
 
   private fun toggleMode() {
@@ -352,10 +368,23 @@ class ScreenTranslateService : Service() {
   private suspend fun captureClean(): Capture {
     overlay.hideForCapture()
     try {
-      val cap = recording?.capturer ?: return Capture.Failed("Screen recording is off")
-      val gen = cap.generation
-      delay(16)
-      return cap.captureAfter(gen)?.let(Capture::Taken) ?: Capture.Failed("Screen capture not ready yet")
+      return when (route) {
+        CaptureRoute.RECORDING -> {
+          val cap = recording?.capturer ?: return Capture.Failed("Screen recording is off")
+          val gen = cap.generation
+          delay(16)
+          cap.captureAfter(gen)?.let(Capture::Taken) ?: Capture.Failed("Screen capture not ready yet")
+        }
+        CaptureRoute.ASSIST -> {
+          // Assist screenshots give no frame signal: allow a couple of frames for our windows to go.
+          delay(ASSIST_HIDE_MS)
+          when (val shot = AssistScreenshots.take()) {
+            is AssistShot.Taken -> Capture.Taken(withContext(worker) { shot.bitmap.toFrame() })
+            is AssistShot.Unavailable -> Capture.Failed(shot.message)
+          }
+        }
+        CaptureRoute.START_RECORDING -> Capture.Failed("Screen recording is off")
+      }
     } finally {
       overlay.showAfterCapture()
     }
@@ -516,8 +545,10 @@ class ScreenTranslateService : Service() {
     private const val CHANNEL_ID = "screen_translate"
     private const val NOTIFICATION_ID = 1
     private const val CONSENT_DIALOG_SETTLE_MS = 400L
+    private const val ASSIST_HIDE_MS = 50L
     private const val ACTION_SHOW = "com.eillance.screentranslate.SHOW"
     private const val ACTION_HIDE = "com.eillance.screentranslate.HIDE"
+    private const val ACTION_ASSIST_GESTURE = "com.eillance.screentranslate.ASSIST_GESTURE"
     private const val ACTION_STOP_RECORDING = "com.eillance.screentranslate.STOP_RECORDING"
     private const val ACTION_PROJECTION_RESULT = "com.eillance.screentranslate.PROJECTION_RESULT"
     private const val EXTRA_RESULT_CODE = "result_code"
@@ -533,6 +564,9 @@ class ScreenTranslateService : Service() {
       if (running) context.startService(Intent(context, ScreenTranslateService::class.java).setAction(ACTION_HIDE))
       else context.app.settings.update { it.copy(floatingEnabled = false) }
     }
+
+    /** The user invoked the assistant: show the buttons, or translate if they are up. */
+    fun onAssistGesture(context: Context) = startForeground(context, ACTION_ASSIST_GESTURE)
 
     fun onProjectionResult(context: Context, resultCode: Int, data: Intent?) {
       context.startForegroundService(
@@ -551,3 +585,12 @@ class ScreenTranslateService : Service() {
 
 private fun Frame.toBitmap(): Bitmap =
   createBitmap(width, height).apply { setPixels(argb, 0, width, 0, 0, width, height) }
+
+/** Assist screenshots may be hardware bitmaps, whose pixels cannot be read directly. */
+private fun Bitmap.toFrame(): Frame {
+  val readable = if (config == Bitmap.Config.HARDWARE) copy(Bitmap.Config.ARGB_8888, false) else this
+  val pixels = IntArray(readable.width * readable.height)
+  readable.getPixels(pixels, 0, readable.width, 0, 0, readable.width, readable.height)
+  if (readable !== this) readable.recycle()
+  return Frame(pixels, readable.width, readable.height)
+}

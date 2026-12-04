@@ -142,7 +142,7 @@ fun HomeScreen(
     if (running) {
       FilledTonalButton(onClick = onStop, modifier = Modifier.fillMaxWidth()) { Text("Hide the floating button") }
       Text(
-        "The button stays over your apps. Tap it to start screen recording and translate. Recording runs until you stop it with the ■ button.",
+        "The button stays over your apps. Tap it to translate the screen. It first asks to start screen recording, unless Screen Translate is your assistant app (Settings). Recording runs until you stop it with the ■ button.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )

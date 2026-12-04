@@ -19,6 +19,8 @@ After a one-time model download, it works in airplane mode.
   dismiss.
 - **Copy any block.** Tap a translated block to copy its original text or its translation.
 - **Screenshots to share.** Share the screen as it is, or with the translations drawn on it.
+- **Assistant mode (optional).** Make Screen Translate your assistant app and the assist gesture
+  translates the screen, with no screen recording at all.
 - **Continuous mode (experimental).** Keeps the translation up to date as the screen changes,
   for example while you read a visual novel or scroll a chat.
 - **Any language → your language.** The language of each text block is detected automatically,
@@ -81,6 +83,20 @@ block (the small folded corner marks it) to copy its original text or its transl
 elsewhere to dismiss. Copying works in tap mode, where the translation layer takes touches.
 
 To remove the button, use **Hide button** in the notification or the app.
+
+### Assistant mode
+
+Screen Translate can be your digital assistant app: **Settings → Assistant → Open assistant
+settings**, pick Screen Translate, and turn on **Use screenshot**. Then the assist gesture (swipe
+up from a bottom corner) or the assistant button:
+
+- shows the floating button if it is not there,
+- translates the screen if it is.
+
+As the assistant, translation and screenshots use the system's assist screenshot, so no screen
+recording is needed and the button set is translate (or dismiss) plus screenshot. Continuous
+mode still needs recording. It replaces your current assistant, including its voice input: the
+app does not recognize speech, so voice requests to the default recognizer fail.
 
 ### More languages
 
@@ -169,7 +185,7 @@ the debug key. It doesn't fail.
 ### How it works
 
 ```
-button tap → capture the screen (screen recording)
+button tap → capture the screen (screen recording, or the assist screenshot when it is the assistant)
            → find text (PaddleOCR detector) → read it (PaddleOCR recognizers)
            → group lines into paragraphs → detect each paragraph's language (fastText + script rules)
            → translate (Bergamot, via English when needed)
@@ -193,8 +209,8 @@ screen-translate/
 
 - Continuous mode is experimental. Fast animations or video keep the screen "changing", so the
   translation waits until things settle. Tap the translate button to force a refresh.
-- Screenshots and translation need screen recording, which Android asks to confirm each time it
-  starts.
+- Without assistant mode, screenshots and translation need screen recording, which Android asks
+  to confirm each time it starts.
 - Translation between two non-English languages goes through English, which costs some accuracy.
 - Translations of vertical text are drawn horizontally inside the original column area.
 - On Android 12+, translations in continuous mode are slightly see-through: Android requires
