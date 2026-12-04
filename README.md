@@ -17,6 +17,7 @@ After a one-time model download, it works in airplane mode.
 
 - **Tap to translate.** Tap the floating button and the whole screen is translated. Tap again to
   dismiss.
+- **Copy any block.** Tap a translated block to copy its original text or its translation.
 - **Continuous mode (experimental).** Keeps the translation up to date as the screen changes,
   for example while you read a visual novel or scroll a chat.
 - **Any language → your language.** The language of each text block is detected automatically,
@@ -73,8 +74,9 @@ While recording is on there are two:
 | ■ | Stop screen recording (back to the single button). |
 | 文A / ✕ | Translate the screen / dismiss the translation. In continuous mode: refresh now. Long-press to switch between tap mode and continuous mode. |
 
-Drag any button to move them; they snap to the nearest edge. Tapping the translation also
-dismisses it.
+Drag any button to move them; they snap to the nearest edge. With a translation showing, tap a
+block (the small folded corner marks it) to copy its original text or its translation; tap
+elsewhere to dismiss. Copying works in tap mode, where the translation layer takes touches.
 
 To remove the button, use **Hide button** in the notification or the app.
 

@@ -6,6 +6,8 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -29,7 +31,9 @@ import com.eillance.screentranslate.controls.ControlsState
 import com.eillance.screentranslate.controls.FloatingAction
 import com.eillance.screentranslate.controls.FloatingButtons
 import com.eillance.screentranslate.lang.Languages
+import com.eillance.screentranslate.ocr.Box
 import com.eillance.screentranslate.ocr.Frame
+import com.eillance.screentranslate.overlay.Choice
 import com.eillance.screentranslate.overlay.OverlayController
 import com.eillance.screentranslate.overlay.OverlayController.LayerMode
 import com.eillance.screentranslate.overlay.OverlayItem
@@ -95,7 +99,8 @@ class ScreenTranslateService : Service() {
       this,
       onAction = ::onAction,
       onLongPress = { toggleMode() },
-      onOverlayTap = ::clearOverlay,
+      onBlockTap = ::offerCopy,
+      onEmptyTap = ::clearOverlay,
     )
   }
 
@@ -169,6 +174,7 @@ class ScreenTranslateService : Service() {
   }
 
   private fun clearOverlay() {
+    overlay.popup.dismiss()
     overlay.translations.clear()
     if (!continuous) overlay.setLayerMode(LayerMode.PASS_THROUGH)
     refreshControls()
@@ -178,9 +184,26 @@ class ScreenTranslateService : Service() {
     continuousJob?.cancel()
     clearOverlay()
     reference = null
+    overlay.translations.interactive = mode == TranslateMode.TAP
     overlay.setLayerMode(LayerMode.PASS_THROUGH)
     if (mode == TranslateMode.CONTINUOUS && recording != null) continuousJob = scope.launch { continuousLoop() }
     refreshControls()
+  }
+
+  private fun offerCopy(item: OverlayItem, screenBox: Box) {
+    overlay.popup.show(
+      screenBox,
+      listOf(
+        Choice("Copy original") { copy("Original text", item.original) },
+        Choice("Copy translation") { copy("Translation", item.text) },
+      ),
+    )
+  }
+
+  private fun copy(label: String, text: String) {
+    getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(label, text))
+    // Android 13+ confirms copies itself.
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) toast("Copied")
   }
 
   // --- screen recording ---------------------------------------------------------------------
@@ -348,7 +371,7 @@ class ScreenTranslateService : Service() {
     val items = result.blocks.mapNotNull { tb ->
       val text = tb.translation?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
       val (bg, fg) = TranslationOverlayView.colorsFor(frame, tb.block.box)
-      OverlayItem(tb.block.box, text, bg, fg)
+      OverlayItem(tb.block.box, text, tb.block.text, bg, fg)
     }
     val banner = result.missingModels.takeIf { it.isNotEmpty() }?.let { missing ->
       "Missing translation models: " + missing.joinToString { "${Languages.name(it.first)} → ${Languages.name(it.second)}" } +

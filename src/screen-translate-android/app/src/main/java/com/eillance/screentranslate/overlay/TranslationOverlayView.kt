@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.text.Layout
 import android.text.StaticLayout
@@ -16,12 +17,13 @@ import com.eillance.screentranslate.ocr.Frame
 import kotlin.math.max
 import kotlin.math.min
 
-/** What the overlay draws for one block, in frame coordinates. */
-data class OverlayItem(val box: Box, val text: String, val background: Int, val foreground: Int)
+/** What the overlay draws for one block, in frame coordinates, and the text it replaces. */
+data class OverlayItem(val box: Box, val text: String, val original: String, val background: Int, val foreground: Int)
 
 /**
- * Full-screen, non-touchable view that paints translated text over the original text,
- * on a background sampled from around the original block so it blends into the app.
+ * Full-screen view that paints translated text over the original text, on a background sampled
+ * from around the original block so it blends into the app. When [interactive], each block shows
+ * a small corner fold as a hint that it can be tapped.
  */
 @SuppressLint("ViewConstructor")
 class TranslationOverlayView(context: Context) : View(context) {
@@ -38,6 +40,11 @@ class TranslationOverlayView(context: Context) : View(context) {
   private val bannerText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = sp(13f) }
   private val rect = RectF()
   private val layoutCache = HashMap<OverlayItem, StaticLayout>()
+  private val markPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+  private val markPath = Path()
+
+  var interactive = false
+    set(value) { field = value; invalidate() }
 
   fun show(items: List<OverlayItem>, frameWidth: Int, frameHeight: Int, banner: String?, opacity: Float) {
     this.items = items
@@ -53,17 +60,32 @@ class TranslationOverlayView(context: Context) : View(context) {
 
   val isShowingSomething: Boolean get() = items.isNotEmpty() || banner != null
 
+  /** The block under view point ([x], [y]), if any. */
+  fun itemAt(x: Float, y: Float): OverlayItem? {
+    val i = OverlayGeometry.blockAt(items.map { it.box }, x, y, scaleX(), scaleY(), slop = 4 * resources.displayMetrics.density)
+    return items.getOrNull(i)
+  }
+
+  /** [item]'s box in view coordinates, which are screen coordinates for this full-screen layer. */
+  fun viewBoxOf(item: OverlayItem): Box = item.box.scaled(scaleX(), scaleY())
+
   override fun onDraw(canvas: Canvas) {
-    val sx = width.toFloat() / frameW
-    val sy = height.toFloat() / frameH
+    drawItems(canvas, scaleX(), scaleY(), layoutCache, hints = interactive)
+    banner?.let { drawBanner(canvas, it) }
+  }
+
+  private fun scaleX() = width.toFloat() / frameW
+  private fun scaleY() = height.toFloat() / frameH
+
+  private fun drawItems(canvas: Canvas, sx: Float, sy: Float, cache: MutableMap<OverlayItem, StaticLayout>, hints: Boolean) {
     val alpha = (opacity * 255).toInt().coerceIn(0, 255)
+    val pad = 2f * resources.displayMetrics.density
     for (item in items) {
       rect.set(item.box.left * sx, item.box.top * sy, item.box.right * sx, item.box.bottom * sy)
-      val pad = 2f * resources.displayMetrics.density
       rect.inset(-pad, -pad)
       bgPaint.color = item.background
       bgPaint.alpha = alpha
-      val layout = layoutCache.getOrPut(item) { fit(item.text, rect.width(), rect.height(), item.foreground) }
+      val layout = cache.getOrPut(item) { fit(item.text, rect.width(), rect.height(), item.foreground) }
       // Text that cannot fit even at the minimum size is allowed to grow the box downwards.
       val bottom = max(rect.bottom, rect.top + layout.height + pad)
       canvas.drawRoundRect(rect.left, rect.top, rect.right, bottom, pad * 2, pad * 2, bgPaint)
@@ -71,8 +93,21 @@ class TranslationOverlayView(context: Context) : View(context) {
       canvas.translate(rect.left + pad / 2, rect.top + max(0f, (rect.height() - layout.height) / 2f))
       layout.draw(canvas)
       canvas.restore()
+      if (hints) drawTapHint(canvas, rect.right, bottom, item.foreground)
     }
-    banner?.let { drawBanner(canvas, it) }
+  }
+
+  /** A small folded corner at the block's bottom-right: "this can be tapped". */
+  private fun drawTapHint(canvas: Canvas, right: Float, bottom: Float, color: Int) {
+    val size = 7f * resources.displayMetrics.density
+    markPaint.color = color
+    markPaint.alpha = 0x70
+    markPath.reset()
+    markPath.moveTo(right, bottom - size)
+    markPath.lineTo(right, bottom)
+    markPath.lineTo(right - size, bottom)
+    markPath.close()
+    canvas.drawPath(markPath, markPaint)
   }
 
   private fun drawBanner(canvas: Canvas, text: String) {

@@ -13,10 +13,12 @@ import com.eillance.screentranslate.controls.FloatingAction
 import com.eillance.screentranslate.ocr.Box
 
 /**
- * Owns the overlay windows: the full-screen translation layer and the floating buttons.
+ * Owns the overlay windows: the full-screen translation layer, the floating buttons and the
+ * choice popup.
  *
  * The translation layer has two personalities:
- *  - **Tap mode, showing:** opaque and touchable; tapping anywhere dismisses it.
+ *  - **Tap mode, showing:** opaque and touchable. Tapping a block offers to copy it; tapping
+ *    elsewhere dismisses the translation.
  *  - **Pass-through** (tap mode idle, continuous mode): FLAG_NOT_TOUCHABLE. Android 12+ only lets
  *    touches through an overlay whose window alpha is <= the system's obscuring limit (0.8), so the
  *    layer is slightly translucent then.
@@ -29,16 +31,29 @@ class OverlayController(
   private val context: Context,
   onAction: (FloatingAction) -> Unit,
   onLongPress: (FloatingAction) -> Unit,
-  private val onOverlayTap: () -> Unit,
+  private val onBlockTap: (item: OverlayItem, screenBox: Box) -> Unit,
+  private val onEmptyTap: () -> Unit,
 ) {
   enum class LayerMode { INTERACTIVE, PASS_THROUGH }
 
   private val wm = context.getSystemService(WindowManager::class.java)
   private val density = context.resources.displayMetrics.density
 
+  val popup = ChoicePopup(context)
+
   val translations = TranslationOverlayView(context).apply {
+    var ignoreGesture = false
     setOnTouchListener { _, e ->
-      if (e.actionMasked == MotionEvent.ACTION_UP) onOverlayTap()
+      when (e.actionMasked) {
+        MotionEvent.ACTION_DOWN -> {
+          ignoreGesture = popup.consumesTouch()
+          popup.dismiss()
+        }
+        MotionEvent.ACTION_UP -> if (!ignoreGesture) {
+          val item = itemAt(e.x, e.y)
+          if (item != null) onBlockTap(item, viewBoxOf(item)) else onEmptyTap()
+        }
+      }
       true
     }
   }
@@ -48,9 +63,10 @@ class OverlayController(
 
   val controls: FloatingControlsView = FloatingControlsView(
     context,
-    onAction = onAction,
-    onLongPress = onLongPress,
+    onAction = { popup.dismiss(); onAction(it) },
+    onLongPress = { popup.dismiss(); onLongPress(it) },
     onDrag = { dx, dy ->
+      popup.dismiss()
       controlsParams.x += dx
       controlsParams.y += dy
       updateControls()
@@ -80,6 +96,7 @@ class OverlayController(
   }
 
   fun detach() {
+    popup.dismiss()
     if (translationsAttached) runCatching { wm.removeViewImmediate(translations) }
     translationsAttached = false
     if (controls.parent != null) runCatching { wm.removeViewImmediate(controls) }
@@ -105,6 +122,7 @@ class OverlayController(
    * the translations when [keepTranslations].
    */
   fun hideForCapture(keepTranslations: Boolean = false) {
+    popup.dismiss()
     if (!keepTranslations) translations.visibility = View.INVISIBLE
     controls.visibility = View.INVISIBLE
   }
@@ -135,6 +153,7 @@ class OverlayController(
 
   /** After a rotation: put the buttons back on an edge of the new screen. */
   fun onScreenChanged() {
+    popup.dismiss()
     snapControlsToEdge()
   }
 
