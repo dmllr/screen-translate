@@ -2,6 +2,7 @@ package com.eillance.screentranslate.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -26,13 +27,17 @@ import com.eillance.screentranslate.models.StaticCatalog
 import kotlin.math.roundToInt
 
 @Composable
-fun SettingsScreen(modifier: Modifier, onOpenLicenses: () -> Unit) {
+fun SettingsScreen(contentPadding: PaddingValues, onOpenLicenses: () -> Unit, modifier: Modifier = Modifier) {
   val app = LocalContext.current.app
   val s by app.settings.state.collectAsState()
   val states by app.models.states.collectAsState()
 
   Column(
-    modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+    modifier
+      .fillMaxSize()
+      .verticalScroll(rememberScrollState())
+      .padding(contentPadding)
+      .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 24.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
     SectionCard("Text detector") {

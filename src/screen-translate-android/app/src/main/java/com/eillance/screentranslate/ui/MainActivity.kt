@@ -12,22 +12,47 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -67,17 +92,12 @@ class MainActivity : ComponentActivity() {
         }
         Scaffold(
           bottomBar = {
-            NavigationBar {
-              NavigationBarItem(tab == 0, { tab = 0 }, { Icon(Icons.Filled.Home, null) }, label = { Text("Home") })
-              NavigationBarItem(tab == 1, { tab = 1 }, { Icon(Icons.Filled.Download, null) }, label = { Text("Models") })
-              NavigationBarItem(tab == 2, { tab = 2 }, { Icon(Icons.Filled.Settings, null) }, label = { Text("Settings") })
-            }
+            FloatingBottomBar(selectedTab = tab, onSelectTab = { tab = it })
           },
         ) { padding ->
-          val modifier = Modifier.padding(padding)
           when (tab) {
             0 -> HomeScreen(
-              modifier = modifier,
+              contentPadding = padding,
               permissions = permissionState.value,
               running = serviceRunning.value,
               onRequestOverlay = ::requestOverlayPermission,
@@ -86,8 +106,8 @@ class MainActivity : ComponentActivity() {
               onStop = { ScreenTranslateService.stop(this) },
               onOpenModels = { tab = 1 },
             )
-            1 -> ModelsScreen(modifier)
-            else -> SettingsScreen(modifier, onOpenLicenses = { showLicenses = true })
+            1 -> ModelsScreen(contentPadding = padding)
+            else -> SettingsScreen(contentPadding = padding, onOpenLicenses = { showLicenses = true })
           }
         }
       }
@@ -136,3 +156,80 @@ class MainActivity : ComponentActivity() {
 }
 
 data class PermissionState(val overlay: Boolean = false, val notifications: Boolean = false)
+
+@Composable
+private fun FloatingBottomBar(
+  selectedTab: Int,
+  onSelectTab: (Int) -> Unit,
+) {
+  val items = listOf(
+    Triple("Home", Icons.Filled.Home, Icons.Outlined.Home),
+    Triple("Models", Icons.Filled.Download, Icons.Outlined.Download),
+    Triple("Settings", Icons.Filled.Settings, Icons.Outlined.Settings),
+  )
+  Box(
+    modifier = Modifier
+      .fillMaxWidth()
+      .navigationBarsPadding()
+      .padding(horizontal = 16.dp, vertical = 8.dp),
+    contentAlignment = Alignment.Center,
+  ) {
+    Surface(
+      modifier = Modifier.height(54.dp),
+      shape = CircleShape,
+      color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
+      tonalElevation = 6.dp,
+      shadowElevation = 8.dp,
+      border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+    ) {
+      Row(
+        modifier = Modifier
+          .fillMaxHeight()
+          .selectableGroup()
+          .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        items.forEachIndexed { index, (label, selectedIcon, unselectedIcon) ->
+          val selected = selectedTab == index
+          val containerColor by animateColorAsState(
+            if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+            label = "tabContainer",
+          )
+          val contentColor by animateColorAsState(
+            if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+            label = "tabContent",
+          )
+          Column(
+            modifier = Modifier
+              .widthIn(min = 76.dp)
+              .fillMaxHeight()
+              .clip(CircleShape)
+              .background(containerColor)
+              .selectable(
+                selected = selected,
+                onClick = { onSelectTab(index) },
+                role = Role.Tab,
+              )
+              .padding(horizontal = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+          ) {
+            Icon(
+              imageVector = if (selected) selectedIcon else unselectedIcon,
+              contentDescription = null,
+              tint = contentColor,
+              modifier = Modifier.size(22.dp),
+            )
+            Text(
+              text = label,
+              style = MaterialTheme.typography.labelSmall,
+              color = contentColor,
+              maxLines = 1,
+            )
+          }
+        }
+      }
+    }
+  }
+}

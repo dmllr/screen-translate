@@ -1,0 +1,34 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  android:width="108dp"
+  android:height="108dp"
+  android:viewportWidth="108"
+  android:viewportHeight="108">
+  <!-- Faded Japanese あ -->
+  <path
+    android:pathData="M29,39.2 Q42.2,38.1 55.4,36.1"
+    android:strokeColor="#FFFFFFFF"
+    android:strokeAlpha="0.45"
+    android:strokeWidth="4.2"
+    android:strokeLineCap="round"
+    android:strokeLineJoin="round" />
+  <path
+    android:pathData="M40.9,29.1 C39.6,40.9 39.6,51.5 41.3,62.1"
+    android:strokeColor="#FFFFFFFF"
+    android:strokeAlpha="0.45"
+    android:strokeWidth="4.2"
+    android:strokeLineCap="round"
+    android:strokeLineJoin="round" />
+  <path
+    android:pathData="M51.4,42.3 C47.9,53.3 39.6,60.7 33,60.3 C28.1,59.9 28.1,51.9 34.7,48 C42.6,43.1 55.4,44.5 56.3,52.8 C57.2,59 52.3,63.4 45.7,64.3"
+    android:strokeColor="#FFFFFFFF"
+    android:strokeAlpha="0.45"
+    android:strokeWidth="4.2"
+    android:strokeLineCap="round"
+    android:strokeLineJoin="round" />
+
+  <!-- Solid overlay card with evenOdd cutout A for Material You themed icons -->
+  <path
+    android:fillColor="#FFFFFFFF"
+    android:fillType="evenOdd"
+    android:pathData="M46,46 H70 A9.5,9.5 0 0 1 79.5,55.5 V67.5 A9.5,9.5 0 0 1 70,77 H46 A9.5,9.5 0 0 1 36.5,67.5 V55.5 A9.5,9.5 0 0 1 46,46 Z M56,50.5 L60,50.5 L67.7,72.5 L63.85,72.5 L61.85,66.8 L54.15,66.8 L52.15,72.5 L48.3,72.5 Z M58,55.8 L60.66,63.4 L55.34,63.4 Z" />
+</vector>

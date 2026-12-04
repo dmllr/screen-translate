@@ -2,6 +2,7 @@ package com.eillance.screentranslate.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,7 +31,7 @@ import com.eillance.screentranslate.settings.TranslateMode
 
 @Composable
 fun HomeScreen(
-  modifier: Modifier,
+  contentPadding: PaddingValues,
   permissions: PermissionState,
   running: Boolean,
   onRequestOverlay: () -> Unit,
@@ -38,6 +39,7 @@ fun HomeScreen(
   onStart: () -> Unit,
   onStop: () -> Unit,
   onOpenModels: () -> Unit,
+  modifier: Modifier = Modifier,
 ) {
   val app = LocalContext.current.app
   val settings by app.settings.state.collectAsState()
@@ -53,7 +55,11 @@ fun HomeScreen(
   val unavailable = neededDirections.filter { (f, t) -> catalog.isNotEmpty() && catalog.none { it.from == f && it.to == t } }
 
   Column(
-    modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+    modifier
+      .fillMaxSize()
+      .verticalScroll(rememberScrollState())
+      .padding(contentPadding)
+      .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 24.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
     Text("Screen Translate", style = MaterialTheme.typography.headlineMedium)

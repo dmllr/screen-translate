@@ -1,7 +1,51 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-  android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-  <group android:translateX="30" android:translateY="30" android:scaleX="2" android:scaleY="2">
-    <path android:fillColor="#FFFFFFFF"
-      android:pathData="M12.87,15.07l-2.54,-2.51 0.03,-0.03c1.74,-1.94 2.98,-4.17 3.71,-6.53L17,6L17,4h-7L10,2L8,2v2L1,4v1.99h11.17C11.5,7.92 10.44,9.75 9,11.35 8.07,10.32 7.3,9.19 6.69,8h-2c0.73,1.63 1.73,3.17 2.98,4.56l-5.09,5.02L4,19l5,-5 3.11,3.11 0.76,-2.04zM18.5,10h-2L12,22h2l1.12,-3h4.75L21,22h2l-4.5,-12zM15.88,17l1.62,-4.33L19.12,17h-3.24z" />
-  </group>
+  android:width="108dp"
+  android:height="108dp"
+  android:viewportWidth="108"
+  android:viewportHeight="108">
+  <!-- Faded Japanese あ (kept cleanly inside the 66dp adaptive safe zone) -->
+  <path
+    android:pathData="M29,39.2 Q42.2,38.1 55.4,36.1"
+    android:strokeColor="#FFFFFFFF"
+    android:strokeAlpha="0.42"
+    android:strokeWidth="4.2"
+    android:strokeLineCap="round"
+    android:strokeLineJoin="round" />
+  <path
+    android:pathData="M40.9,29.1 C39.6,40.9 39.6,51.5 41.3,62.1"
+    android:strokeColor="#FFFFFFFF"
+    android:strokeAlpha="0.42"
+    android:strokeWidth="4.2"
+    android:strokeLineCap="round"
+    android:strokeLineJoin="round" />
+  <path
+    android:pathData="M51.4,42.3 C47.9,53.3 39.6,60.7 33,60.3 C28.1,59.9 28.1,51.9 34.7,48 C42.6,43.1 55.4,44.5 56.3,52.8 C57.2,59 52.3,63.4 45.7,64.3"
+    android:strokeColor="#FFFFFFFF"
+    android:strokeAlpha="0.42"
+    android:strokeWidth="4.2"
+    android:strokeLineCap="round"
+    android:strokeLineJoin="round" />
+
+  <!-- Soft elevation shadow beneath the overlay card -->
+  <path
+    android:fillColor="#000000"
+    android:fillAlpha="0.28"
+    android:pathData="M46,47.5 H70 A10.5,10.5 0 0 1 80.5,58 V69 A10.5,10.5 0 0 1 70,79.5 H46 A10.5,10.5 0 0 1 35.5,69 V58 A10.5,10.5 0 0 1 46,47.5 Z" />
+  <path
+    android:fillColor="#000000"
+    android:fillAlpha="0.38"
+    android:pathData="M46,47 H70 A9.8,9.8 0 0 1 79.8,56.8 V68.4 A9.8,9.8 0 0 1 70,78.2 H46 A9.8,9.8 0 0 1 36.2,68.4 V56.8 A9.8,9.8 0 0 1 46,47 Z" />
+
+  <!-- Longer, more-overlapping white translation overlay card -->
+  <path
+    android:fillColor="#FFFFFFFF"
+    android:pathData="M46,46 H70 A9.5,9.5 0 0 1 79.5,55.5 V67.5 A9.5,9.5 0 0 1 70,77 H46 A9.5,9.5 0 0 1 36.5,67.5 V55.5 A9.5,9.5 0 0 1 46,46 Z" />
+
+  <!-- Crisp elongated A inside the overlay card -->
+  <path
+    android:pathData="M50.5,71.5 L58,51.5 L65.5,71.5 M53,65.2 L63,65.2"
+    android:strokeColor="#FF0E0F12"
+    android:strokeWidth="4.0"
+    android:strokeLineCap="round"
+    android:strokeLineJoin="round" />
 </vector>

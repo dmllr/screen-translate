@@ -1,7 +1,10 @@
 package com.eillance.screentranslate.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -23,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import com.eillance.screentranslate.app
 import com.eillance.screentranslate.lang.Languages
@@ -30,7 +34,7 @@ import com.eillance.screentranslate.models.StaticCatalog
 import kotlinx.coroutines.launch
 
 @Composable
-fun ModelsScreen(modifier: Modifier) {
+fun ModelsScreen(contentPadding: PaddingValues, modifier: Modifier = Modifier) {
   val app = LocalContext.current.app
   val states by app.models.states.collectAsState()
   val catalog by app.models.translationPacks.collectAsState()
@@ -53,8 +57,15 @@ fun ModelsScreen(modifier: Modifier) {
     // Directions touching the target language first.
     .sortedWith(compareBy({ if (it.to == target || it.from == target) 0 else 1 }, { Languages.name(it.from!!) }, { Languages.name(it.to!!) }))
 
+  val layoutDirection = LocalLayoutDirection.current
   LazyColumn(
-    modifier.fillMaxSize().padding(horizontal = 16.dp),
+    modifier = modifier.fillMaxSize(),
+    contentPadding = PaddingValues(
+      start = contentPadding.calculateStartPadding(layoutDirection) + 16.dp,
+      top = contentPadding.calculateTopPadding(),
+      end = contentPadding.calculateEndPadding(layoutDirection) + 16.dp,
+      bottom = contentPadding.calculateBottomPadding() + 24.dp,
+    ),
     verticalArrangement = Arrangement.spacedBy(4.dp),
   ) {
     item { Header("Text recognition (OCR)") }
