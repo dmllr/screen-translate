@@ -25,6 +25,8 @@ data class AppSettings(
   val detectorMaxSide: Int = 1280,
   val translationThreads: Int = 2,
   val overlayOpacity: Float = 0.92f,
+  /** The floating buttons are on; they come back after a reboot or an app update. */
+  val floatingEnabled: Boolean = false,
 )
 
 /** SharedPreferences-backed settings, exposed as a StateFlow so the service reacts to changes. */
@@ -47,6 +49,7 @@ class SettingsStore(context: Context) {
       .putInt(K_DET_SIDE, next.detectorMaxSide)
       .putInt(K_THREADS, next.translationThreads)
       .putFloat(K_OPACITY, next.overlayOpacity)
+      .putBoolean(K_FLOATING, next.floatingEnabled)
       .apply()
     _state.value = next
   }
@@ -63,6 +66,7 @@ class SettingsStore(context: Context) {
       detectorMaxSide = prefs.getInt(K_DET_SIDE, d.detectorMaxSide),
       translationThreads = prefs.getInt(K_THREADS, d.translationThreads),
       overlayOpacity = prefs.getFloat(K_OPACITY, d.overlayOpacity),
+      floatingEnabled = prefs.getBoolean(K_FLOATING, d.floatingEnabled),
     )
   }
 
@@ -76,5 +80,6 @@ class SettingsStore(context: Context) {
     const val K_DET_SIDE = "detector_max_side"
     const val K_THREADS = "translation_threads"
     const val K_OPACITY = "overlay_opacity"
+    const val K_FLOATING = "floating_enabled"
   }
 }

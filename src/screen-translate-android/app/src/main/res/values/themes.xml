@@ -1,3 +1,7 @@
 <resources>
   <style name="Theme.ScreenTranslate" parent="android:Theme.Material.Light.NoActionBar" />
+
+  <style name="Theme.ScreenTranslate.Invisible" parent="android:Theme.Translucent.NoTitleBar">
+    <item name="android:windowAnimationStyle">@null</item>
+  </style>
 </resources>

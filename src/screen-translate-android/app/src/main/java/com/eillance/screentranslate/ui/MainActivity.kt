@@ -2,8 +2,6 @@ package com.eillance.screentranslate.ui
 
 import android.Manifest
 import android.content.Intent
-import android.media.projection.MediaProjectionConfig
-import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -66,15 +64,6 @@ class MainActivity : ComponentActivity() {
   private val permissionState = mutableStateOf(PermissionState())
   private val serviceRunning = mutableStateOf(false)
 
-  private val projectionLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-    val data = result.data
-    if (result.resultCode == RESULT_OK && data != null) {
-      ScreenTranslateService.start(this, result.resultCode, data)
-      // Leave the app so the user lands where they want to translate.
-      moveTaskToBack(true)
-    }
-  }
-
   private val notificationLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
     refreshPermissions()
   }
@@ -102,8 +91,8 @@ class MainActivity : ComponentActivity() {
               running = serviceRunning.value,
               onRequestOverlay = ::requestOverlayPermission,
               onRequestNotifications = ::requestNotificationPermission,
-              onStart = ::requestProjection,
-              onStop = { ScreenTranslateService.stop(this) },
+              onStart = { ScreenTranslateService.show(this) },
+              onStop = { ScreenTranslateService.hide(this) },
               onOpenModels = { tab = 1 },
             )
             1 -> ModelsScreen(contentPadding = padding)
@@ -140,18 +129,6 @@ class MainActivity : ComponentActivity() {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
       notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
-  }
-
-  private fun requestProjection() {
-    val mpm = getSystemService(MediaProjectionManager::class.java)
-    // Overlay coordinates assume the whole display is captured, so ask for the full display
-    // rather than offering "single app" sharing on Android 14+.
-    val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-      mpm.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
-    } else {
-      mpm.createScreenCaptureIntent()
-    }
-    projectionLauncher.launch(intent)
   }
 }
 

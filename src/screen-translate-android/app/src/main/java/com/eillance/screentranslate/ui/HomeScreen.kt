@@ -117,8 +117,8 @@ fun HomeScreen(
     }
 
     SectionCard("Permissions") {
-      PermissionRow("Draw over other apps", "Needed for the bubble and the translation overlay.", permissions.overlay, onRequestOverlay)
-      PermissionRow("Notifications", "Shows the running indicator with a Stop button.", permissions.notifications, onRequestNotifications)
+      PermissionRow("Draw over other apps", "Needed for the floating buttons and the translation overlay.", permissions.overlay, onRequestOverlay)
+      PermissionRow("Notifications", "Shows that the floating buttons are on, with a Hide button.", permissions.notifications, onRequestNotifications)
     }
 
     SectionCard("Mode") {
@@ -126,7 +126,7 @@ fun HomeScreen(
         Column(Modifier.weight(1f)) {
           Text("Continuous translation (experimental)")
           Text(
-            "Re-translates whenever the screen changes. Uses more battery. Long-press the bubble to toggle.",
+            "Re-translates whenever the screen changes, while screen recording is on. Uses more battery. Long-press the translate button to toggle.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
@@ -140,9 +140,14 @@ fun HomeScreen(
 
     val ready = permissions.overlay && missingRequired.isEmpty()
     if (running) {
-      FilledTonalButton(onClick = onStop, modifier = Modifier.fillMaxWidth()) { Text("Stop screen translation") }
+      FilledTonalButton(onClick = onStop, modifier = Modifier.fillMaxWidth()) { Text("Hide the floating button") }
+      Text(
+        "The button stays over your apps. Tap it to start screen recording and translate. Recording runs until you stop it with the ■ button.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
     } else {
-      Button(onClick = onStart, enabled = ready, modifier = Modifier.fillMaxWidth()) { Text("Start screen translation") }
+      Button(onClick = onStart, enabled = ready, modifier = Modifier.fillMaxWidth()) { Text("Show the floating button") }
       if (!ready) {
         Text(
           "Grant the overlay permission and download the required models first.",

@@ -1,5 +1,6 @@
 package com.eillance.screentranslate.capture
 
+import android.app.Activity
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -15,16 +16,20 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.provider.Settings
 import android.util.Log
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 import androidx.core.content.IntentCompat
 import com.eillance.screentranslate.R
 import com.eillance.screentranslate.app
+import com.eillance.screentranslate.controls.ControlsState
+import com.eillance.screentranslate.controls.FloatingAction
+import com.eillance.screentranslate.controls.FloatingButtons
 import com.eillance.screentranslate.lang.Languages
 import com.eillance.screentranslate.ocr.Frame
-import com.eillance.screentranslate.overlay.BubbleView
 import com.eillance.screentranslate.overlay.OverlayController
 import com.eillance.screentranslate.overlay.OverlayController.LayerMode
 import com.eillance.screentranslate.overlay.OverlayItem
@@ -47,11 +52,15 @@ import kotlinx.coroutines.withContext
 import java.util.concurrent.Executors
 
 /**
- * Foreground service holding the MediaProjection, the overlay windows and the translation loop.
+ * Foreground service holding the floating buttons, the overlay windows and, while it runs, the
+ * screen recording (MediaProjection).
  *
- * Tap mode:        bubble tap → hide overlay → grab a clean frame → OCR + translate → show.
- * Continuous mode: poll frames and compare them with a reference captured with the current
- *                  translations showing; when the content changes and then settles,
+ * The buttons stay up until the user hides them. Screen images come from the recording, which
+ * the user starts from the buttons.
+ *
+ * Tap mode:        translate → hide our windows → grab a clean frame → OCR + translate → show.
+ * Continuous mode: poll recorded frames and compare them with a reference captured with the
+ *                  current translations showing; when the content changes and then settles,
  *                  re-translate. See [ChangeDetector].
  */
 class ScreenTranslateService : Service() {
@@ -60,12 +69,23 @@ class ScreenTranslateService : Service() {
   private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "pipeline").apply { priority = Thread.NORM_PRIORITY + 1 } }
     .asCoroutineDispatcher()
 
-  private var projection: MediaProjection? = null
-  private var capturer: ScreenCapturer? = null
+  private class Recording(val projection: MediaProjection, val capturer: ScreenCapturer)
+
+  private sealed interface Capture {
+    class Taken(val frame: Frame) : Capture
+    class Failed(val message: String) : Capture
+  }
+
   private lateinit var overlay: OverlayController
+  private var recording: Recording? = null
+  /** Set while the consent dialog is up: translate once recording has started. */
+  private var awaitingConsent = false
   private var continuousJob: Job? = null
   private var busy = false
+    set(value) { field = value; overlay.controls.busy = value }
   private val changeDetector = ChangeDetector()
+
+  private val continuous get() = app.settings.current.mode == TranslateMode.CONTINUOUS
 
   override fun onBind(intent: Intent?): IBinder? = null
 
@@ -73,89 +93,158 @@ class ScreenTranslateService : Service() {
     super.onCreate()
     overlay = OverlayController(
       this,
-      onBubbleTap = ::onBubbleTap,
-      onBubbleLongPress = ::toggleMode,
+      onAction = ::onAction,
+      onLongPress = { toggleMode() },
       onOverlayTap = ::clearOverlay,
     )
   }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+    // Every start may come from startForegroundService, which requires startForeground each time.
+    goForeground(withProjection = recording != null)
     when (intent?.action) {
-      ACTION_STOP -> { stopSelf(); return START_NOT_STICKY }
-      ACTION_START -> start(intent)
+      ACTION_SHOW -> showControls()
+      // Restarted by the system after the process was killed.
+      null -> if (app.settings.current.floatingEnabled) showControls() else stopSelf()
+      ACTION_HIDE -> {
+        app.settings.update { it.copy(floatingEnabled = false) }
+        stopSelf()
+      }
+      ACTION_STOP_RECORDING -> stopRecording()
+      ACTION_PROJECTION_RESULT -> onProjectionResult(intent)
     }
-    return START_NOT_STICKY
+    return START_STICKY
   }
 
-  private fun start(intent: Intent) {
-    if (projection != null) return
-    val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
-    val data = IntentCompat.getParcelableExtra(intent, EXTRA_RESULT_DATA, Intent::class.java)
-    if (data == null) { stopSelf(); return }
-
-    // Must be in the foreground with type mediaProjection *before* obtaining the projection.
-    val notification = buildNotification()
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-      startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
-    } else {
-      startForeground(NOTIFICATION_ID, notification)
+  private fun showControls() {
+    if (!Settings.canDrawOverlays(this)) {
+      toast("Allow Screen Translate to draw over other apps")
+      startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+      stopSelf()
+      return
     }
-
-    val mpm = getSystemService(MediaProjectionManager::class.java)
-    val proj = mpm.getMediaProjection(resultCode, data) ?: run { stopSelf(); return }
-    proj.registerCallback(object : MediaProjection.Callback() {
-      override fun onStop() { stopSelf() }
-    }, Handler(Looper.getMainLooper()))
-    projection = proj
-
-    val (w, h) = screenSize()
-    capturer = ScreenCapturer(proj, w, h, resources.displayMetrics.densityDpi)
+    app.settings.update { it.copy(floatingEnabled = true) }
+    if (overlay.isAttached) return
     overlay.attach()
     running = true
-
+    refreshControls()
     scope.launch {
       app.settings.state.distinctUntilChangedBy { it.mode }.collect { applyMode(it.mode) }
     }
   }
 
+  private fun refreshControls() {
+    val state = ControlsState(
+      recording = recording != null,
+      overlayShowing = overlay.translations.isShowingSomething,
+      continuous = continuous,
+    )
+    overlay.controls.continuous = state.continuous
+    overlay.setActions(FloatingButtons.actionsFor(state))
+  }
+
   // --- user actions -------------------------------------------------------------------------
 
-  private fun onBubbleTap() {
-    when (app.settings.current.mode) {
-      TranslateMode.TAP -> if (overlay.translations.isShowingSomething) clearOverlay() else scope.launch { translateOnce() }
-      TranslateMode.CONTINUOUS -> { reference = null }  // force a refresh on the next tick
+  private fun onAction(action: FloatingAction) {
+    when (action) {
+      FloatingAction.TRANSLATE -> translate()
+      FloatingAction.DISMISS -> clearOverlay()
+      FloatingAction.STOP_RECORDING -> stopRecording()
+    }
+  }
+
+  private fun translate() {
+    when {
+      recording == null -> requestRecording()
+      continuous -> reference = null  // force a refresh on the next tick
+      else -> scope.launch { translateOnce() }
     }
   }
 
   private fun toggleMode() {
-    val next = if (app.settings.current.mode == TranslateMode.TAP) TranslateMode.CONTINUOUS else TranslateMode.TAP
+    val next = if (continuous) TranslateMode.TAP else TranslateMode.CONTINUOUS
     app.settings.update { it.copy(mode = next) }
     toast(if (next == TranslateMode.CONTINUOUS) "Continuous translation on" else "Tap-to-translate mode")
+    if (next == TranslateMode.CONTINUOUS && recording == null) requestRecording()
   }
 
   private fun clearOverlay() {
     overlay.translations.clear()
-    if (app.settings.current.mode == TranslateMode.TAP) {
-      overlay.setLayerMode(LayerMode.PASS_THROUGH)
-      overlay.bubble.state = BubbleView.State.IDLE
-    }
+    if (!continuous) overlay.setLayerMode(LayerMode.PASS_THROUGH)
+    refreshControls()
   }
 
   private fun applyMode(mode: TranslateMode) {
     continuousJob?.cancel()
-    overlay.translations.clear()
+    clearOverlay()
     reference = null
-    when (mode) {
-      TranslateMode.TAP -> {
-        overlay.setLayerMode(LayerMode.PASS_THROUGH)
-        overlay.bubble.state = BubbleView.State.IDLE
-      }
-      TranslateMode.CONTINUOUS -> {
-        overlay.setLayerMode(LayerMode.PASS_THROUGH)
-        overlay.bubble.state = BubbleView.State.CONTINUOUS
+    overlay.setLayerMode(LayerMode.PASS_THROUGH)
+    if (mode == TranslateMode.CONTINUOUS && recording != null) continuousJob = scope.launch { continuousLoop() }
+    refreshControls()
+  }
+
+  // --- screen recording ---------------------------------------------------------------------
+
+  private fun requestRecording() {
+    if (awaitingConsent) return
+    awaitingConsent = true
+    busy = true
+    startActivity(ProjectionRequestActivity.intent(this))
+  }
+
+  private fun onProjectionResult(intent: Intent) {
+    awaitingConsent = false
+    busy = false
+    val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED)
+    val data = IntentCompat.getParcelableExtra(intent, EXTRA_RESULT_DATA, Intent::class.java)
+    if (resultCode != Activity.RESULT_OK || data == null || recording != null) return
+    if (startRecording(resultCode, data)) {
+      if (continuous) {
+        continuousJob?.cancel()
         continuousJob = scope.launch { continuousLoop() }
+      } else {
+        scope.launch {
+          // Let the consent dialog and its activity animate away before the first capture.
+          delay(CONSENT_DIALOG_SETTLE_MS)
+          translateOnce()
+        }
       }
     }
+  }
+
+  private fun startRecording(resultCode: Int, data: Intent): Boolean {
+    // Must be in the foreground with type mediaProjection *before* obtaining the projection.
+    goForeground(withProjection = true)
+    val proj = getSystemService(MediaProjectionManager::class.java).getMediaProjection(resultCode, data)
+    if (proj == null) {
+      goForeground(withProjection = false)
+      toast("Screen recording could not start")
+      return false
+    }
+    proj.registerCallback(object : MediaProjection.Callback() {
+      // Also called when the user stops sharing from the status bar.
+      override fun onStop() { onRecordingStopped() }
+    }, Handler(Looper.getMainLooper()))
+    val (w, h) = screenSize()
+    recording = Recording(proj, ScreenCapturer(proj, w, h, resources.displayMetrics.densityDpi))
+    goForeground(withProjection = true)
+    refreshControls()
+    return true
+  }
+
+  private fun stopRecording() {
+    recording?.projection?.stop()
+    onRecordingStopped()
+  }
+
+  private fun onRecordingStopped() {
+    val rec = recording ?: return
+    recording = null
+    continuousJob?.cancel()
+    rec.capturer.release()
+    clearOverlay()
+    goForeground(withProjection = false)
+    refreshControls()
   }
 
   // --- tap mode -----------------------------------------------------------------------------
@@ -163,38 +252,36 @@ class ScreenTranslateService : Service() {
   private suspend fun translateOnce() {
     if (busy) return
     busy = true
-    overlay.bubble.state = BubbleView.State.BUSY
     try {
-      val frame = captureClean() ?: run { toast("Screen capture not ready yet"); return }
+      val frame = when (val capture = captureClean()) {
+        is Capture.Taken -> capture.frame
+        is Capture.Failed -> { toast(capture.message); return }
+      }
       val result = withContext(worker) { app.pipeline.process(frame) }
-      val shown = render(result, frame)
-      if (shown) {
+      if (render(result, frame)) {
         overlay.setLayerMode(LayerMode.INTERACTIVE)
-        overlay.bubble.state = BubbleView.State.SHOWING
       } else {
         toast("No text found")
-        overlay.bubble.state = BubbleView.State.IDLE
       }
     } catch (e: NotReadyException) {
       toast(e.message ?: "Models missing")
-      overlay.bubble.state = BubbleView.State.IDLE
     } catch (e: Exception) {
       Log.e(TAG, "translation failed", e)
       toast("Translation failed: ${e.message}")
-      overlay.bubble.state = BubbleView.State.IDLE
     } finally {
       busy = false
+      refreshControls()
     }
   }
 
   /** Hides our windows, waits for the compositor to produce a frame without them, and grabs it. */
-  private suspend fun captureClean(): Frame? {
-    val cap = capturer ?: return null
+  private suspend fun captureClean(): Capture {
     overlay.hideForCapture()
     try {
+      val cap = recording?.capturer ?: return Capture.Failed("Screen recording is off")
       val gen = cap.generation
       delay(16)
-      return cap.captureAfter(gen)
+      return cap.captureAfter(gen)?.let(Capture::Taken) ?: Capture.Failed("Screen capture not ready yet")
     } finally {
       overlay.showAfterCapture()
     }
@@ -205,7 +292,7 @@ class ScreenTranslateService : Service() {
   /**
    * Signature of the screen *as the user sees it*, i.e. captured with our current translations
    * showing. An unchanged screen reproduces it exactly, overlay included, so only real content
-   * changes (outside the bubble and status bar) differ from it.
+   * changes (outside the buttons and status bar) differ from it.
    */
   private var reference: ChangeDetector.Signature? = null
 
@@ -214,7 +301,7 @@ class ScreenTranslateService : Service() {
     while (scope.isActive) {
       delay(app.settings.current.continuousIntervalMs)
       if (busy) continue
-      val cap = capturer ?: continue
+      val cap = recording?.capturer ?: return
       val frame = cap.captureLatest() ?: continue
       val sig = withContext(worker) { changeDetector.signature(frame, overlay.volatileAreas()) }
       val ref = reference
@@ -229,21 +316,21 @@ class ScreenTranslateService : Service() {
   }
 
   private suspend fun refreshContinuous() {
-    val cap = capturer ?: return
     busy = true
     try {
       // The current translations stay up while the new ones are computed; they are hidden only
       // for the single clean frame, so there is no visible blank period.
-      val frame = captureClean() ?: return
+      val frame = (captureClean() as? Capture.Taken)?.frame ?: return
       val result = withContext(worker) { app.pipeline.process(frame) }
-      if (app.settings.current.mode != TranslateMode.CONTINUOUS) return
+      val cap = recording?.capturer ?: return
+      if (!continuous) return
       val gen = cap.generation
       render(result, frame)
       // Reference = the first frame composited with the new overlay. If the overlay did not change
       // (same translations) no new frame comes and the timeout returns the current one, which is right.
       delay(32)
-      val shown = cap.captureAfter(gen, timeoutMs = 300) ?: return
-      reference = withContext(worker) { changeDetector.signature(shown, overlay.volatileAreas()) }
+      val shownFrame = cap.captureAfter(gen, timeoutMs = 300) ?: return
+      reference = withContext(worker) { changeDetector.signature(shownFrame, overlay.volatileAreas()) }
     } catch (e: NotReadyException) {
       toast(e.message ?: "Models missing")
       app.settings.update { it.copy(mode = TranslateMode.TAP) }
@@ -268,7 +355,9 @@ class ScreenTranslateService : Service() {
         ". Install them in Screen Translate."
     }
     overlay.translations.show(items, result.frameWidth, result.frameHeight, banner, app.settings.current.overlayOpacity)
-    return items.isNotEmpty() || banner != null
+    val showing = items.isNotEmpty() || banner != null
+    refreshControls()
+    return showing
   }
 
   // --- lifecycle ----------------------------------------------------------------------------
@@ -276,8 +365,9 @@ class ScreenTranslateService : Service() {
   override fun onConfigurationChanged(newConfig: Configuration) {
     super.onConfigurationChanged(newConfig)
     val (w, h) = screenSize()
-    capturer?.resize(w, h)
+    recording?.capturer?.resize(w, h)
     clearOverlay()
+    overlay.onScreenChanged()
     reference = null
   }
 
@@ -285,14 +375,26 @@ class ScreenTranslateService : Service() {
     running = false
     scope.cancel()
     overlay.detach()
-    capturer?.release()
-    capturer = null
-    projection?.stop()
-    projection = null
+    recording?.let { rec ->
+      recording = null
+      rec.capturer.release()
+      rec.projection.stop()
+    }
     // Free native models (hundreds of MB) once the queue drains; they reload lazily next time.
     worker.executor.execute { app.pipeline.close() }
     worker.close()
     super.onDestroy()
+  }
+
+  private fun goForeground(withProjection: Boolean) {
+    val type = when {
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE ->
+        ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or
+          (if (withProjection) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION else 0)
+      withProjection && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+      else -> 0
+    }
+    ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(withProjection), type)
   }
 
   private fun screenSize(): Pair<Int, Int> {
@@ -309,7 +411,7 @@ class ScreenTranslateService : Service() {
 
   private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
 
-  private fun buildNotification(): Notification {
+  private fun buildNotification(recordingOn: Boolean): Notification {
     val nm = getSystemService(NotificationManager::class.java)
     nm.createNotificationChannel(
       NotificationChannel(CHANNEL_ID, "Screen translation", NotificationManager.IMPORTANCE_LOW),
@@ -317,41 +419,57 @@ class ScreenTranslateService : Service() {
     val open = PendingIntent.getActivity(
       this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
     )
-    val stop = PendingIntent.getService(
-      this, 1, Intent(this, ScreenTranslateService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE,
-    )
-    return NotificationCompat.Builder(this, CHANNEL_ID)
+    val builder = NotificationCompat.Builder(this, CHANNEL_ID)
       .setSmallIcon(R.drawable.ic_notification)
-      .setContentTitle("Screen Translate is active")
-      .setContentText("Tap the bubble to translate. Long-press it to switch mode.")
+      .setContentTitle(if (recordingOn) "Screen recording is on" else "Screen Translate is ready")
+      .setContentText(
+        if (recordingOn) "Only used for translation; nothing is stored or sent."
+        else "Tap the floating button to translate the screen.",
+      )
       .setContentIntent(open)
-      .addAction(0, "Stop", stop)
       .setOngoing(true)
-      .build()
+    if (recordingOn) builder.addAction(0, "Stop recording", servicePendingIntent(2, ACTION_STOP_RECORDING))
+    return builder.addAction(0, "Hide button", servicePendingIntent(1, ACTION_HIDE)).build()
   }
+
+  private fun servicePendingIntent(requestCode: Int, action: String) = PendingIntent.getService(
+    this, requestCode, Intent(this, ScreenTranslateService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE,
+  )
 
   companion object {
     private const val TAG = "ScreenTranslateService"
     private const val CHANNEL_ID = "screen_translate"
     private const val NOTIFICATION_ID = 1
-    const val ACTION_START = "com.eillance.screentranslate.START"
-    const val ACTION_STOP = "com.eillance.screentranslate.STOP"
-    const val EXTRA_RESULT_CODE = "result_code"
-    const val EXTRA_RESULT_DATA = "result_data"
+    private const val CONSENT_DIALOG_SETTLE_MS = 400L
+    private const val ACTION_SHOW = "com.eillance.screentranslate.SHOW"
+    private const val ACTION_HIDE = "com.eillance.screentranslate.HIDE"
+    private const val ACTION_STOP_RECORDING = "com.eillance.screentranslate.STOP_RECORDING"
+    private const val ACTION_PROJECTION_RESULT = "com.eillance.screentranslate.PROJECTION_RESULT"
+    private const val EXTRA_RESULT_CODE = "result_code"
+    private const val EXTRA_RESULT_DATA = "result_data"
 
+    /** True while the floating buttons are up. */
     @Volatile var running: Boolean = false
       private set
 
-    fun start(context: Context, resultCode: Int, data: Intent) {
-      val intent = Intent(context, ScreenTranslateService::class.java)
-        .setAction(ACTION_START)
-        .putExtra(EXTRA_RESULT_CODE, resultCode)
-        .putExtra(EXTRA_RESULT_DATA, data)
-      context.startForegroundService(intent)
+    fun show(context: Context) = startForeground(context, ACTION_SHOW)
+
+    fun hide(context: Context) {
+      if (running) context.startService(Intent(context, ScreenTranslateService::class.java).setAction(ACTION_HIDE))
+      else context.app.settings.update { it.copy(floatingEnabled = false) }
     }
 
-    fun stop(context: Context) {
-      context.startService(Intent(context, ScreenTranslateService::class.java).setAction(ACTION_STOP))
+    fun onProjectionResult(context: Context, resultCode: Int, data: Intent?) {
+      context.startForegroundService(
+        Intent(context, ScreenTranslateService::class.java)
+          .setAction(ACTION_PROJECTION_RESULT)
+          .putExtra(EXTRA_RESULT_CODE, resultCode)
+          .putExtra(EXTRA_RESULT_DATA, data),
+      )
+    }
+
+    private fun startForeground(context: Context, action: String) {
+      context.startForegroundService(Intent(context, ScreenTranslateService::class.java).setAction(action))
     }
   }
 }

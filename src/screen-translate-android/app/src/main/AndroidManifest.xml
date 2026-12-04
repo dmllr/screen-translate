@@ -7,6 +7,10 @@
   <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+  <!-- The floating buttons stay up without screen recording (see the service's subtype). -->
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+  <!-- Bring the floating buttons back after a reboot if they were on. -->
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
   <!-- Added by ONNX Runtime only for its telemetry uploader, which is removed below. -->
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
@@ -40,9 +44,32 @@
       android:authorities="${applicationId}.onnxruntime_telemetry_initializer"
       tools:node="remove" />
 
+    <!-- Invisible: shows the screen recording consent dialog for the floating buttons. -->
+    <activity
+      android:name=".capture.ProjectionRequestActivity"
+      android:exported="false"
+      android:excludeFromRecents="true"
+      android:noHistory="true"
+      android:taskAffinity=""
+      android:theme="@style/Theme.ScreenTranslate.Invisible" />
+
     <service
       android:name=".capture.ScreenTranslateService"
       android:exported="false"
-      android:foregroundServiceType="mediaProjection" />
+      android:foregroundServiceType="specialUse|mediaProjection">
+      <property
+        android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+        android:value="Floating buttons over other apps that translate the screen on demand" />
+    </service>
+
+    <receiver
+      android:name=".capture.BootReceiver"
+      android:exported="false">
+      <intent-filter>
+        <action android:name="android.intent.action.BOOT_COMPLETED" />
+        <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+      </intent-filter>
+    </receiver>
+
   </application>
 </manifest>

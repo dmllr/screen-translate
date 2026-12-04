@@ -2,8 +2,8 @@
 
 **Translate anything on your Android screen, fully offline.**
 
-Screen Translate puts a small bubble on top of your apps. Tap it, and the text on screen is
-replaced by a translation, right where the original was. It works in games, manga readers, chat
+Screen Translate puts a small floating button on top of your apps. Tap it, and the text on
+screen is replaced by a translation, right where the original was. It works in games, manga readers, chat
 apps, menus: anything you can see, including text inside images.
 
 Everything runs on your phone. There are no accounts, no cloud APIs and no Google services.
@@ -15,7 +15,8 @@ After a one-time model download, it works in airplane mode.
 
 ## Features
 
-- **Tap to translate.** Tap the bubble and the whole screen is translated. Tap again to dismiss.
+- **Tap to translate.** Tap the floating button and the whole screen is translated. Tap again to
+  dismiss.
 - **Continuous mode (experimental).** Keeps the translation up to date as the screen changes,
   for example while you read a visual novel or scroll a chat.
 - **Any language → your language.** The language of each text block is detected automatically,
@@ -57,21 +58,25 @@ recognizer for them yet.
    language.
 3. **Download the models.** Tap **Download** under *Models needed*. This fetches the text reader,
    language detection and the translation models for your pair.
-4. **Grant permissions.** *Draw over other apps* (for the bubble and the translations) and
-   *Notifications* (for the running indicator with a Stop button).
-5. **Start.** Tap **Start screen translation** and allow screen capture. The app steps aside and
-   the bubble appears. Open any app and tap the bubble.
+4. **Grant permissions.** *Draw over other apps* (for the floating button and the translations)
+   and *Notifications* (for the indicator with a Hide button).
+5. **Start.** Tap **Show the floating button**. It stays over your apps, also after a restart,
+   until you hide it. Open any app and tap it: the first time, allow screen recording.
 
-### The bubble
+### The floating buttons
 
-| Gesture | What it does |
+While screen recording is off there is one button, which starts recording and translates.
+While recording is on there are two:
+
+| Button | What it does |
 |---|---|
-| Tap | Translate the screen. Tap again, or tap the translation, to dismiss. |
-| Tap (continuous mode) | Refresh the translation now. |
-| Long-press | Switch between tap mode and continuous mode. |
-| Drag | Move the bubble; it snaps to the nearest edge. |
+| ■ | Stop screen recording (back to the single button). |
+| 文A / ✕ | Translate the screen / dismiss the translation. In continuous mode: refresh now. Long-press to switch between tap mode and continuous mode. |
 
-To stop, use **Stop** in the notification or in the app.
+Drag any button to move them; they snap to the nearest edge. Tapping the translation also
+dismisses it.
+
+To remove the button, use **Hide button** in the notification or the app.
 
 ### More languages
 
@@ -159,7 +164,7 @@ the debug key. It doesn't fail.
 ### How it works
 
 ```
-bubble tap → capture the screen (MediaProjection)
+button tap → capture the screen (screen recording)
            → find text (PaddleOCR detector) → read it (PaddleOCR recognizers)
            → group lines into paragraphs → detect each paragraph's language (fastText + script rules)
            → translate (Bergamot, via English when needed)
@@ -182,7 +187,9 @@ screen-translate/
 ## Known limitations
 
 - Continuous mode is experimental. Fast animations or video keep the screen "changing", so the
-  translation waits until things settle. Tap the bubble to force a refresh.
+  translation waits until things settle. Tap the translate button to force a refresh.
+- Translation needs screen recording, which Android asks to confirm each time it
+  starts.
 - Translation between two non-English languages goes through English, which costs some accuracy.
 - Translations of vertical text are drawn horizontally inside the original column area.
 - On Android 12+, translations in continuous mode are slightly see-through: Android requires
