@@ -12,6 +12,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.content.res.Configuration
+import android.graphics.Bitmap
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
@@ -25,6 +26,7 @@ import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.IntentCompat
+import androidx.core.graphics.createBitmap
 import com.eillance.screentranslate.R
 import com.eillance.screentranslate.app
 import com.eillance.screentranslate.controls.ControlsState
@@ -41,6 +43,7 @@ import com.eillance.screentranslate.overlay.TranslationOverlayView
 import com.eillance.screentranslate.pipeline.NotReadyException
 import com.eillance.screentranslate.pipeline.PipelineResult
 import com.eillance.screentranslate.settings.TranslateMode
+import com.eillance.screentranslate.share.ScreenshotSharer
 import com.eillance.screentranslate.ui.MainActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -53,6 +56,7 @@ import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.util.concurrent.Executors
 
 /**
@@ -75,18 +79,23 @@ class ScreenTranslateService : Service() {
 
   private class Recording(val projection: MediaProjection, val capturer: ScreenCapturer)
 
+  /** The clean frame and the translations drawn over it, for copying and sharing. */
+  private class Shown(val frame: Frame)
+
   private sealed interface Capture {
     class Taken(val frame: Frame) : Capture
     class Failed(val message: String) : Capture
   }
 
   private lateinit var overlay: OverlayController
+  private lateinit var sharer: ScreenshotSharer
   private var recording: Recording? = null
   /** Set while the consent dialog is up: translate once recording has started. */
   private var awaitingConsent = false
   private var continuousJob: Job? = null
   private var busy = false
     set(value) { field = value; overlay.controls.busy = value }
+  private var shown: Shown? = null
   private val changeDetector = ChangeDetector()
 
   private val continuous get() = app.settings.current.mode == TranslateMode.CONTINUOUS
@@ -102,6 +111,7 @@ class ScreenTranslateService : Service() {
       onBlockTap = ::offerCopy,
       onEmptyTap = ::clearOverlay,
     )
+    sharer = ScreenshotSharer(this)
   }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -155,6 +165,7 @@ class ScreenTranslateService : Service() {
       FloatingAction.TRANSLATE -> translate()
       FloatingAction.DISMISS -> clearOverlay()
       FloatingAction.STOP_RECORDING -> stopRecording()
+      FloatingAction.SCREENSHOT -> offerScreenshot()
     }
   }
 
@@ -176,6 +187,7 @@ class ScreenTranslateService : Service() {
   private fun clearOverlay() {
     overlay.popup.dismiss()
     overlay.translations.clear()
+    shown = null
     if (!continuous) overlay.setLayerMode(LayerMode.PASS_THROUGH)
     refreshControls()
   }
@@ -204,6 +216,45 @@ class ScreenTranslateService : Service() {
     getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(label, text))
     // Android 13+ confirms copies itself.
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) toast("Copied")
+  }
+
+  private fun offerScreenshot() {
+    val current = shown
+    if (current == null || !overlay.translations.isShowingSomething) {
+      scope.launch { shareFreshScreenshot() }
+      return
+    }
+    overlay.popup.show(
+      overlay.controlsBox(),
+      listOf(
+        Choice("Share original") { scope.launch { share(current.frame.toBitmap()) } },
+        Choice("Share translated") {
+          scope.launch { share(current.frame.toBitmap().also(overlay.translations::renderOnto)) }
+        },
+      ),
+    )
+  }
+
+  private suspend fun shareFreshScreenshot() {
+    if (busy) return
+    busy = true
+    try {
+      when (val capture = captureClean()) {
+        is Capture.Taken -> share(withContext(worker) { capture.frame.toBitmap() })
+        is Capture.Failed -> toast(capture.message)
+      }
+    } finally {
+      busy = false
+    }
+  }
+
+  private suspend fun share(bitmap: Bitmap) {
+    try {
+      sharer.share(bitmap)
+    } catch (e: IOException) {
+      Log.e(TAG, "screenshot not saved", e)
+      toast("Could not save the screenshot: ${e.message}")
+    }
   }
 
   // --- screen recording ---------------------------------------------------------------------
@@ -379,6 +430,7 @@ class ScreenTranslateService : Service() {
     }
     overlay.translations.show(items, result.frameWidth, result.frameHeight, banner, app.settings.current.overlayOpacity)
     val showing = items.isNotEmpty() || banner != null
+    shown = if (showing) Shown(frame) else null
     refreshControls()
     return showing
   }
@@ -496,3 +548,6 @@ class ScreenTranslateService : Service() {
     }
   }
 }
+
+private fun Frame.toBitmap(): Bitmap =
+  createBitmap(width, height).apply { setPixels(argb, 0, width, 0, 0, width, height) }

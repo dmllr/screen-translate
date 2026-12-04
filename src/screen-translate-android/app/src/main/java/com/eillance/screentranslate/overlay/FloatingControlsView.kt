@@ -89,7 +89,7 @@ class FloatingControlsView(
       else -> 0xCC3F51B5.toInt()
     }
     FloatingAction.DISMISS -> 0xCC00897B.toInt()
-    FloatingAction.STOP_RECORDING -> 0xCC37474F.toInt()
+    FloatingAction.STOP_RECORDING, FloatingAction.SCREENSHOT -> 0xCC37474F.toInt()
   }
 
   private fun drawGlyph(canvas: Canvas, action: FloatingAction, cx: Float, cy: Float, r: Float) {
@@ -113,6 +113,16 @@ class FloatingControlsView(
         fill.color = 0xFFEF5350.toInt()
         val h = s * 0.85f
         canvas.drawRoundRect(cx - h, cy - h, cx + h, cy + h, h * 0.3f, h * 0.3f, fill)
+      }
+      FloatingAction.SCREENSHOT -> {
+        // Four corner brackets: the usual "capture the screen" sign.
+        val e = s * 0.55f
+        for (sx in floatArrayOf(-1f, 1f)) for (sy in floatArrayOf(-1f, 1f)) {
+          val x = cx + sx * s
+          val y = cy + sy * s
+          canvas.drawLine(x, y, x - sx * e, y, glyph)
+          canvas.drawLine(x, y, x, y - sy * e, glyph)
+        }
       }
     }
   }
@@ -165,5 +175,6 @@ class FloatingControlsView(
       FloatingAction.STOP_RECORDING -> "Stop screen recording"
       FloatingAction.TRANSLATE -> "Translate the screen"
       FloatingAction.DISMISS -> "Dismiss the translation"
+      FloatingAction.SCREENSHOT -> "Share a screenshot"
     }
 }

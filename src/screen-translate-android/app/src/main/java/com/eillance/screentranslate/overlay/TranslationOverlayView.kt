@@ -2,6 +2,7 @@ package com.eillance.screentranslate.overlay
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -68,6 +69,11 @@ class TranslationOverlayView(context: Context) : View(context) {
 
   /** [item]'s box in view coordinates, which are screen coordinates for this full-screen layer. */
   fun viewBoxOf(item: OverlayItem): Box = item.box.scaled(scaleX(), scaleY())
+
+  /** Draws the translations (no tap hints, no banner) over [bitmap], which has the frame's size. */
+  fun renderOnto(bitmap: Bitmap) {
+    drawItems(Canvas(bitmap), bitmap.width.toFloat() / frameW, bitmap.height.toFloat() / frameH, HashMap(), hints = false)
+  }
 
   override fun onDraw(canvas: Canvas) {
     drawItems(canvas, scaleX(), scaleY(), layoutCache, hints = interactive)

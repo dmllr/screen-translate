@@ -1,7 +1,7 @@
 package com.eillance.screentranslate.controls
 
 /** What one floating button does. */
-enum class FloatingAction { STOP_RECORDING, TRANSLATE, DISMISS }
+enum class FloatingAction { STOP_RECORDING, TRANSLATE, DISMISS, SCREENSHOT }
 
 data class ControlsState(
   val recording: Boolean,
@@ -17,5 +17,6 @@ object FloatingButtons {
   fun actionsFor(state: ControlsState): List<FloatingAction> = buildList {
     if (state.recording) add(FloatingAction.STOP_RECORDING)
     add(if (state.overlayShowing && !state.continuous) FloatingAction.DISMISS else FloatingAction.TRANSLATE)
+    if (state.recording) add(FloatingAction.SCREENSHOT)
   }
 }

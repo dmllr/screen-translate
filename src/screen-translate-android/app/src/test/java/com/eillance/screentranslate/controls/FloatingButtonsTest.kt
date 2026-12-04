@@ -1,6 +1,7 @@
 package com.eillance.screentranslate.controls
 
 import com.eillance.screentranslate.controls.FloatingAction.DISMISS
+import com.eillance.screentranslate.controls.FloatingAction.SCREENSHOT
 import com.eillance.screentranslate.controls.FloatingAction.STOP_RECORDING
 import com.eillance.screentranslate.controls.FloatingAction.TRANSLATE
 import org.junit.Assert.assertEquals
@@ -17,15 +18,15 @@ class FloatingButtonsTest {
     assertEquals(listOf(TRANSLATE), actions())
   }
 
-  @Test fun `while recording there are stop and translate`() {
-    assertEquals(listOf(STOP_RECORDING, TRANSLATE), actions(recording = true))
+  @Test fun `while recording there are stop, translate and screenshot`() {
+    assertEquals(listOf(STOP_RECORDING, TRANSLATE, SCREENSHOT), actions(recording = true))
   }
 
-  @Test fun `a showing translation turns translate into dismiss`() {
-    assertEquals(listOf(STOP_RECORDING, DISMISS), actions(recording = true, overlayShowing = true))
+  @Test fun `a showing translation turns the middle button into dismiss`() {
+    assertEquals(listOf(STOP_RECORDING, DISMISS, SCREENSHOT), actions(recording = true, overlayShowing = true))
   }
 
   @Test fun `continuous mode keeps translate, which refreshes, even with a translation showing`() {
-    assertEquals(listOf(STOP_RECORDING, TRANSLATE), actions(recording = true, overlayShowing = true, continuous = true))
+    assertEquals(listOf(STOP_RECORDING, TRANSLATE, SCREENSHOT), actions(recording = true, overlayShowing = true, continuous = true))
   }
 }

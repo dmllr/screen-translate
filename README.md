@@ -18,6 +18,7 @@ After a one-time model download, it works in airplane mode.
 - **Tap to translate.** Tap the floating button and the whole screen is translated. Tap again to
   dismiss.
 - **Copy any block.** Tap a translated block to copy its original text or its translation.
+- **Screenshots to share.** Share the screen as it is, or with the translations drawn on it.
 - **Continuous mode (experimental).** Keeps the translation up to date as the screen changes,
   for example while you read a visual novel or scroll a chat.
 - **Any language → your language.** The language of each text block is detected automatically,
@@ -67,12 +68,13 @@ recognizer for them yet.
 ### The floating buttons
 
 While screen recording is off there is one button, which starts recording and translates.
-While recording is on there are two:
+While recording is on there are three:
 
 | Button | What it does |
 |---|---|
 | ■ | Stop screen recording (back to the single button). |
 | 文A / ✕ | Translate the screen / dismiss the translation. In continuous mode: refresh now. Long-press to switch between tap mode and continuous mode. |
+| ⌜⌟ | Share a screenshot. With a translation showing, choose the original or the translated screen. |
 
 Drag any button to move them; they snap to the nearest edge. With a translation showing, tap a
 block (the small folded corner marks it) to copy its original text or its translation; tap
@@ -88,7 +90,8 @@ Models can be deleted from the same screen.
 
 ## Privacy
 
-- Screen content is processed in memory on the device and is never stored or uploaded.
+- Screen content is processed in memory on the device and is never stored or uploaded, except
+  screenshots you share: the last three stay in the app's cache.
 - The app connects to the internet only to download models, and only from their publishers:
   Mozilla (translation), PaddlePaddle on Hugging Face (text recognition) and Meta (language
   detection). Every file is checked against a known SHA-256 hash.
@@ -190,7 +193,7 @@ screen-translate/
 
 - Continuous mode is experimental. Fast animations or video keep the screen "changing", so the
   translation waits until things settle. Tap the translate button to force a refresh.
-- Translation needs screen recording, which Android asks to confirm each time it
+- Screenshots and translation need screen recording, which Android asks to confirm each time it
   starts.
 - Translation between two non-English languages goes through English, which costs some accuracy.
 - Translations of vertical text are drawn horizontally inside the original column area.
