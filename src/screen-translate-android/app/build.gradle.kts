@@ -23,38 +23,33 @@ val abis: List<String> = providers.gradleProperty("screentranslate.abis")
 val repoRoot: File = rootDir.resolve("../..").canonicalFile
 
 // ---------------------------------------------------------------------------
-// Version: <repo>/VERSION holds MAJOR, MINOR, REVISION and BUILD.
-// BUILD goes up by one on every local build (assemble/bundle/install/test/check/lint/build),
-// manual or automated. CI (env CI=true, set by GitHub Actions) never modifies the file, and
+// Version: <repo>/VERSION holds MAJOR, MINOR, REVISION, BUILD and RELEASE (buildSrc/AppVersion.kt).
+// versionName is MAJOR.MINOR.REVISION.BUILD and versionCode is RELEASE. BUILD goes up by one on
+// every build that packages the app (assemble/install/bundle/build), debug or release; RELEASE goes
+// up too when the build packages the release variant. Tests, checks and lint change neither.
+// CI (env CI=true, set by GitHub Actions) never modifies the file, and
 // -Pscreentranslate.noVersionBump=true skips it locally. IDE sync runs no tasks, so no bump.
 // ---------------------------------------------------------------------------
-val versionFile = repoRoot.resolve("VERSION")
-val versionKeys = listOf("MAJOR", "MINOR", "REVISION", "BUILD")
-
-fun readVersion(): Map<String, Int> {
-  if (!versionFile.isFile) throw GradleException("Missing ${versionFile.path}")
-  val values = versionFile.readLines()
-    .mapNotNull { Regex("""^\s*(\w+)\s*=\s*(\d+)\s*$""").find(it)?.destructured }
-    .associate { (k, v) -> k to v.toInt() }
-  val missing = versionKeys - values.keys
-  if (missing.isNotEmpty()) throw GradleException("${versionFile.path} lacks $missing")
-  return values
+val bumpVersion = tasks.register<BumpVersion>("bumpVersion") {
+  versionFile.set(repoRoot.resolve("VERSION"))
+  val requested = gradle.startParameter.taskNames.toList()
+  bump.set(
+    providers.environmentVariable("CI").orElse("")
+      .zip(providers.gradleProperty("screentranslate.noVersionBump").orElse("")) { ci, noBump ->
+        VersionBumpPolicy.bump(ci, noBump, requested)
+      }
+  )
 }
+val appVersion = bumpVersion.flatMap { it.versionFile }.map { AppVersion.read(it.asFile) }
 
-val isCi = providers.environmentVariable("CI").map { it.toBoolean() }.getOrElse(false)
-val noVersionBump = providers.gradleProperty("screentranslate.noVersionBump").map { it.toBoolean() }.getOrElse(false)
-val bumpingTask = Regex("(?i)(assemble|bundle|install|test|check|lint|build)")
-val shouldBump = !isCi && !noVersionBump &&
-  gradle.startParameter.taskNames.any { bumpingTask.containsMatchIn(it.substringAfterLast(':')) }
-
-val appVersion: Map<String, Int> = readVersion().let { v ->
-  if (!shouldBump) return@let v
-  val build = v.getValue("BUILD") + 1
-  versionFile.writeText(versionFile.readText().replace(Regex("""(?m)^(\s*BUILD\s*=\s*)\d+"""), "$1$build"))
-  v + ("BUILD" to build)
+androidComponents {
+  onVariants { variant ->
+    variant.outputs.forEach { output ->
+      output.versionCode.set(appVersion.map { it.versionCode })
+      output.versionName.set(appVersion.map { it.name })
+    }
+  }
 }
-val appVersionName = versionKeys.joinToString(".") { appVersion.getValue(it).toString() }
-logger.lifecycle("Screen Translate version $appVersionName${if (shouldBump) " (BUILD bumped)" else ""}")
 
 // ---------------------------------------------------------------------------
 // Release signing: <repo>/keystore.config (git-ignored) with
@@ -88,9 +83,7 @@ android {
     // 28: Marian (via pathie-cpp) needs glob() and iconv(), which bionic exposes from API 28.
     minSdk = 28
     targetSdk = 36
-    // BUILD only ever grows, so it is a valid monotonic versionCode.
-    versionCode = appVersion.getValue("BUILD")
-    versionName = appVersionName
+    // versionCode and versionName come from <repo>/VERSION, see androidComponents above.
 
     ndk {
       abiFilters += abis

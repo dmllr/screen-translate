@@ -159,13 +159,17 @@ adb logcat -s DebugTranslate Marian
 
 ### Versioning
 
-The version lives in [`VERSION`](VERSION) at the repo root (`MAJOR`, `MINOR`, `REVISION`, `BUILD`).
-The app's `versionName` is `MAJOR.MINOR.REVISION.BUILD` and its `versionCode` is `BUILD`.
+The version lives in [`VERSION`](VERSION) at the repo root (`MAJOR`, `MINOR`, `REVISION`, `BUILD`,
+`RELEASE`). The app's `versionName` is `MAJOR.MINOR.REVISION.BUILD` and its `versionCode` is `RELEASE`.
 
-Every local build (assemble, install, test, check, lint, …), whether you run it by hand or from
-a script, adds 1 to `BUILD` and writes it back to `VERSION`. Commit that change with your work.
+Every local build that packages the app (assemble, install, bundle, build), debug or release,
+whether you run it by hand, from a script or from the IDE, adds 1 to `BUILD` and writes it back to
+`VERSION`. A build that packages the release variant (`assembleRelease`, `bundleRelease`,
+`installRelease`, and the `assemble`/`bundle`/`build` aggregates) adds 1 to `RELEASE` too.
+Tests, checks and lint change neither. Commit `VERSION` with your work.
 CI builds never change `VERSION`. To build locally without a bump, add
-`-Pscreentranslate.noVersionBump=true`.
+`-Pscreentranslate.noVersionBump=true`. The version logic and its tests live in
+[`buildSrc`](src/screen-translate-android/buildSrc) (`./gradlew -p buildSrc test`).
 
 ### Release signing
 

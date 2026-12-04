@@ -2,7 +2,8 @@ name: Release
 
 # Builds and publishes the app for tags vMAJOR.MINOR.REVISION or vMAJOR.MINOR.REVISION.BUILD.
 # The tag must match the VERSION file (BUILD is compared only when the tag has it).
-# CI never modifies VERSION (Gradle skips the BUILD bump when CI=true).
+# CI never modifies VERSION (Gradle skips the BUILD/RELEASE bump when CI=true): the versionCode
+# is the committed RELEASE, which a local release build raised.
 on:
   push:
     tags:
@@ -35,7 +36,7 @@ jobs:
           get() { sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\([0-9]\+\).*/\1/p" VERSION; }
           name="$(get MAJOR).$(get MINOR).$(get REVISION).$(get BUILD)"
           echo "name=$name" >> "$GITHUB_OUTPUT"
-          echo "VERSION: $name"
+          echo "VERSION: $name, versionCode $(get RELEASE)"
           if [ "$GITHUB_REF_TYPE" = "tag" ]; then
             tag="${GITHUB_REF_NAME#v}"
             case "$name" in
