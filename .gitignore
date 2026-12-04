@@ -5,3 +5,6 @@
 /keystore.config
 *.jks
 *.keystore
+
+# IDEs
+/.idea
