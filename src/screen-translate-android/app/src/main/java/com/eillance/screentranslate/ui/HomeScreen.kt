@@ -118,7 +118,7 @@ fun HomeScreen(
 
     SectionCard("Permissions") {
       PermissionRow("Draw over other apps", "Needed for the floating buttons and the translation overlay.", permissions.overlay, onRequestOverlay)
-      PermissionRow("Notifications", "Shows that the floating buttons are on, with a Hide button.", permissions.notifications, onRequestNotifications)
+      PermissionRow("Notifications", "Shows when screen recording is on, with a Stop button.", permissions.notifications, onRequestNotifications)
     }
 
     SectionCard("Mode") {

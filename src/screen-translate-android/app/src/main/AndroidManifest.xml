@@ -7,8 +7,6 @@
   <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
-  <!-- The floating buttons stay up without screen recording (see the service's subtype). -->
-  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
   <!-- Bring the floating buttons back after a reboot if they were on. -->
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -56,11 +54,7 @@
     <service
       android:name=".capture.ScreenTranslateService"
       android:exported="false"
-      android:foregroundServiceType="specialUse|mediaProjection">
-      <property
-        android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-        android:value="Floating buttons over other apps that translate the screen on demand" />
-    </service>
+      android:foregroundServiceType="mediaProjection" />
 
     <receiver
       android:name=".capture.BootReceiver"

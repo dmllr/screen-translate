@@ -65,8 +65,10 @@ import java.io.IOException
 import java.util.concurrent.Executors
 
 /**
- * Foreground service holding the floating buttons, the overlay windows and, while it runs, the
- * screen recording (MediaProjection).
+ * Service holding the floating buttons, the overlay windows and, while it runs, the screen
+ * recording (MediaProjection). It is a foreground service only while recording, which Android
+ * requires; otherwise the visible overlay keeps the process alive, and if the system stops it
+ * anyway, the buttons are gone until they are shown again.
  *
  * The buttons stay up until the user hides them, collapsing into a bump on the screen edge after
  * a minute without use. Screen images come from the recording, which
@@ -139,8 +141,6 @@ class ScreenTranslateService : Service() {
   }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-    // Every start may come from startForegroundService, which requires startForeground each time.
-    goForeground(withProjection = recording != null)
     when (intent?.action) {
       ACTION_SHOW -> showControls()
       // Restarted by the system after the process was killed.
@@ -329,10 +329,10 @@ class ScreenTranslateService : Service() {
 
   private fun startRecording(resultCode: Int, data: Intent): Boolean {
     // Must be in the foreground with type mediaProjection *before* obtaining the projection.
-    goForeground(withProjection = true)
+    enterForeground()
     val proj = getSystemService(MediaProjectionManager::class.java).getMediaProjection(resultCode, data)
     if (proj == null) {
-      goForeground(withProjection = false)
+      leaveForeground()
       toast("Screen recording could not start")
       return false
     }
@@ -342,7 +342,6 @@ class ScreenTranslateService : Service() {
     }, Handler(Looper.getMainLooper()))
     val (w, h) = screenSize()
     recording = Recording(proj, ScreenCapturer(proj, w, h, resources.displayMetrics.densityDpi))
-    goForeground(withProjection = true)
     refreshControls()
     return true
   }
@@ -358,7 +357,7 @@ class ScreenTranslateService : Service() {
     continuousJob?.cancel()
     rec.capturer.release()
     clearOverlay()
-    goForeground(withProjection = false)
+    leaveForeground()
     refreshControls()
   }
 
@@ -523,16 +522,12 @@ class ScreenTranslateService : Service() {
     super.onDestroy()
   }
 
-  private fun goForeground(withProjection: Boolean) {
-    val type = when {
-      Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE ->
-        ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or
-          (if (withProjection) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION else 0)
-      withProjection && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
-      else -> 0
-    }
-    ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(withProjection), type)
+  private fun enterForeground() {
+    val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION else 0
+    ServiceCompat.startForeground(this, NOTIFICATION_ID, buildRecordingNotification(), type)
   }
+
+  private fun leaveForeground() = ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
 
   private fun screenSize(): Pair<Int, Int> {
     val wm = getSystemService(WindowManager::class.java)
@@ -548,7 +543,7 @@ class ScreenTranslateService : Service() {
 
   private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
 
-  private fun buildNotification(recordingOn: Boolean): Notification {
+  private fun buildRecordingNotification(): Notification {
     val nm = getSystemService(NotificationManager::class.java)
     nm.createNotificationChannel(
       NotificationChannel(CHANNEL_ID, "Screen translation", NotificationManager.IMPORTANCE_LOW),
@@ -556,17 +551,14 @@ class ScreenTranslateService : Service() {
     val open = PendingIntent.getActivity(
       this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
     )
-    val builder = NotificationCompat.Builder(this, CHANNEL_ID)
+    return NotificationCompat.Builder(this, CHANNEL_ID)
       .setSmallIcon(R.drawable.ic_notification)
-      .setContentTitle(if (recordingOn) "Screen recording is on" else "Screen Translate is ready")
-      .setContentText(
-        if (recordingOn) "Only used for translation; nothing is stored or sent."
-        else "Tap the floating button to translate the screen.",
-      )
+      .setContentTitle("Screen recording is on")
+      .setContentText("Only used for translation; nothing is stored or sent.")
       .setContentIntent(open)
       .setOngoing(true)
-    if (recordingOn) builder.addAction(0, "Stop recording", servicePendingIntent(2, ACTION_STOP_RECORDING))
-    return builder.addAction(0, "Hide button", servicePendingIntent(1, ACTION_HIDE)).build()
+      .addAction(0, "Stop recording", servicePendingIntent(2, ACTION_STOP_RECORDING))
+      .build()
   }
 
   private fun servicePendingIntent(requestCode: Int, action: String) = PendingIntent.getService(
@@ -593,7 +585,8 @@ class ScreenTranslateService : Service() {
     @Volatile var running: Boolean = false
       private set
 
-    fun show(context: Context) = startForeground(context, ACTION_SHOW)
+    /** @throws IllegalStateException when Android does not let the app start a service now. */
+    fun show(context: Context) = start(context, ACTION_SHOW)
 
     fun hide(context: Context) {
       if (running) context.startService(Intent(context, ScreenTranslateService::class.java).setAction(ACTION_HIDE))
@@ -601,10 +594,12 @@ class ScreenTranslateService : Service() {
     }
 
     /** The user invoked the assistant: show the buttons, or translate if they are up. */
-    fun onAssistGesture(context: Context) = startForeground(context, ACTION_ASSIST_GESTURE)
+    fun onAssistGesture(context: Context) = start(context, ACTION_ASSIST_GESTURE)
 
     fun onProjectionResult(context: Context, resultCode: Int, data: Intent?) {
-      context.startForegroundService(
+      // Called from the consent activity, which is visible, so the service may start and then
+      // enter the foreground for the recording.
+      context.startService(
         Intent(context, ScreenTranslateService::class.java)
           .setAction(ACTION_PROJECTION_RESULT)
           .putExtra(EXTRA_RESULT_CODE, resultCode)
@@ -612,8 +607,8 @@ class ScreenTranslateService : Service() {
       )
     }
 
-    private fun startForeground(context: Context, action: String) {
-      context.startForegroundService(Intent(context, ScreenTranslateService::class.java).setAction(action))
+    private fun start(context: Context, action: String) {
+      context.startService(Intent(context, ScreenTranslateService::class.java).setAction(action))
     }
   }
 }

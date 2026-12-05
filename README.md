@@ -63,7 +63,7 @@ recognizer for them yet.
 3. **Download the models.** Tap **Download** under *Models needed*. This fetches the text reader,
    language detection and the translation models for your pair.
 4. **Grant permissions.** *Draw over other apps* (for the floating button and the translations)
-   and *Notifications* (for the indicator with a Hide button).
+   and *Notifications* (shown while screen recording is on, with a Stop button).
 5. **Start.** Tap **Show the floating button**. It stays over your apps, also after a restart,
    until you hide it. Open any app and tap it: the first time, allow screen recording.
 
@@ -85,7 +85,9 @@ elsewhere to dismiss. Copying works in tap mode, where the translation layer tak
 After a minute without use the buttons fold into a small bump on the screen edge. Tap it to bring
 them back, or drag it up or down, for example away from an edge zone the phone uses itself.
 
-To remove the button, use **Hide button** in the notification or the app.
+To remove the button, use **Hide the floating button** in the app. There is no notification while
+recording is off, so Android may also remove the button after a long time unused; show it again
+from the app.
 
 ### Assistant mode
 

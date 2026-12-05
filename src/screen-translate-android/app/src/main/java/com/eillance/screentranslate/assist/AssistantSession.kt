@@ -35,7 +35,11 @@ class AssistantSession(context: Context) : VoiceInteractionSession(context) {
       handler.postDelayed(::hide, AssistScreenshots.TIMEOUT_MS)
       return
     }
-    ScreenTranslateService.onAssistGesture(context)
+    try {
+      ScreenTranslateService.onAssistGesture(context)
+    } catch (e: IllegalStateException) {
+      Log.w(TAG, "Android did not let the app start its service", e)
+    }
     hide()
   }
 
