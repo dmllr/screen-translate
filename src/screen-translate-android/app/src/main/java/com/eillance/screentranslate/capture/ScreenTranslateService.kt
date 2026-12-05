@@ -112,6 +112,13 @@ class ScreenTranslateService : Service() {
   }
   private var shown: Shown? = null
   private val changeDetector = ChangeDetector()
+  /** The models take hundreds of MB; free them when nobody has translated for a while. */
+  private val unloadTimer = IdleTimer(scope, UNLOAD_MODELS_AFTER_MS) {
+    worker.executor.execute {
+      app.pipeline.close()
+      Log.i(TAG, "models unloaded after ${UNLOAD_MODELS_AFTER_MS / 60_000} idle minutes")
+    }
+  }
 
   private val continuous get() = app.settings.current.mode == TranslateMode.CONTINUOUS
   private val route get() = FloatingButtons.routeFor(recording != null, AssistantService.active.value, continuous)
@@ -365,7 +372,7 @@ class ScreenTranslateService : Service() {
         is Capture.Taken -> capture.frame
         is Capture.Failed -> { toast(capture.message); return }
       }
-      val result = withContext(worker) { app.pipeline.process(frame) }
+      val result = process(frame)
       if (render(result, frame)) {
         overlay.setLayerMode(LayerMode.INTERACTIVE)
       } else {
@@ -442,7 +449,7 @@ class ScreenTranslateService : Service() {
       // The current translations stay up while the new ones are computed; they are hidden only
       // for the single clean frame, so there is no visible blank period.
       val frame = (captureClean() as? Capture.Taken)?.frame ?: return
-      val result = withContext(worker) { app.pipeline.process(frame) }
+      val result = process(frame)
       val cap = recording?.capturer ?: return
       if (!continuous) return
       val gen = cap.generation
@@ -461,6 +468,14 @@ class ScreenTranslateService : Service() {
       busy = false
     }
   }
+
+  /** Runs the pipeline on the worker; the models load on first use and unload when idle. */
+  private suspend fun process(frame: Frame): PipelineResult =
+    try {
+      withContext(worker) { app.pipeline.process(frame) }
+    } finally {
+      unloadTimer.restart()
+    }
 
   // --- rendering ----------------------------------------------------------------------------
 
@@ -564,6 +579,7 @@ class ScreenTranslateService : Service() {
     private const val NOTIFICATION_ID = 1
     private const val CONSENT_DIALOG_SETTLE_MS = 400L
     private const val COLLAPSE_AFTER_MS = 60_000L
+    private const val UNLOAD_MODELS_AFTER_MS = 10 * 60_000L
     private const val ASSIST_HIDE_MS = 50L
     private const val ACTION_SHOW = "com.eillance.screentranslate.SHOW"
     private const val ACTION_HIDE = "com.eillance.screentranslate.HIDE"
