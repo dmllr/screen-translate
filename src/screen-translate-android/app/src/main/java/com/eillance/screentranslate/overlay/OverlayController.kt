@@ -14,7 +14,7 @@ import com.eillance.screentranslate.ocr.Box
 
 /**
  * Owns the overlay windows: the full-screen translation layer, the floating buttons and the
- * choice popup.
+ * choice popup. The buttons can [collapse] into a bump on the screen edge.
  *
  * The translation layer has two personalities:
  *  - **Tap mode, showing:** opaque and touchable. Tapping a block offers to copy it; tapping
@@ -33,6 +33,8 @@ class OverlayController(
   onLongPress: (FloatingAction) -> Unit,
   private val onBlockTap: (item: OverlayItem, screenBox: Box) -> Unit,
   private val onEmptyTap: () -> Unit,
+  /** Any touch on the buttons (or the bump), so the caller can tell they are in use. */
+  private val onInteraction: () -> Unit,
 ) {
   enum class LayerMode { INTERACTIVE, PASS_THROUGH }
 
@@ -63,16 +65,21 @@ class OverlayController(
 
   val controls: FloatingControlsView = FloatingControlsView(
     context,
-    onAction = { popup.dismiss(); onAction(it) },
-    onLongPress = { popup.dismiss(); onLongPress(it) },
+    onAction = { popup.dismiss(); onInteraction(); onAction(it) },
+    onLongPress = { popup.dismiss(); onInteraction(); onLongPress(it) },
     onDrag = { dx, dy ->
       popup.dismiss()
+      onInteraction()
       controlsParams.x += dx
       controlsParams.y += dy
       updateControls()
     },
-    onDragEnd = { snapControlsToEdge() },
+    onDragEnd = { if (controls.collapsed) { keepControlsOnScreen(); updateControls() } else snapControlsToEdge() },
+    onExpand = { expand(); onInteraction() },
   )
+
+  /** Where the expanded buttons were when they collapsed (the bump may move up or down since). */
+  private var expandedX = 0
 
   private val controlsParams = WindowManager.LayoutParams(
     controls.buttonSize, controls.heightFor(1), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -103,9 +110,38 @@ class OverlayController(
   }
 
   fun setActions(actions: List<FloatingAction>) {
-    if (actions == controls.actions && controlsParams.height == controls.heightFor(actions.size)) return
+    if (actions == controls.actions && (controls.collapsed || controlsParams.height == controls.heightFor(actions.size))) return
     controls.actions = actions
+    if (controls.collapsed) return  // the new size applies when they expand
     controlsParams.height = controls.heightFor(actions.size)
+    keepControlsOnScreen()
+    updateControls()
+  }
+
+  /** Shrinks the buttons into a small bump on the nearer screen edge. */
+  fun collapse() {
+    if (controls.collapsed || controls.parent == null) return
+    popup.dismiss()
+    expandedX = controlsParams.x
+    val metrics = context.resources.displayMetrics
+    val x = OverlayGeometry.bumpX(controlsParams.x, controlsParams.width, metrics.widthPixels, controls.bumpWidth)
+    controlsParams.y = OverlayGeometry.bumpY(controlsParams.y, controlsParams.height, metrics.heightPixels, controls.bumpHeight)
+    controlsParams.x = x
+    controlsParams.width = controls.bumpWidth
+    controlsParams.height = controls.bumpHeight
+    controls.bumpOnLeft = x == 0
+    controls.collapsed = true
+    updateControls()
+  }
+
+  fun expand() {
+    if (!controls.collapsed) return
+    controls.collapsed = false
+    val height = controls.heightFor(controls.actions.size)
+    controlsParams.x = expandedX
+    controlsParams.y = controlsParams.y + controls.bumpHeight / 2 - height / 2
+    controlsParams.width = controls.buttonSize
+    controlsParams.height = height
     keepControlsOnScreen()
     updateControls()
   }
@@ -154,6 +190,7 @@ class OverlayController(
   /** After a rotation: put the buttons back on an edge of the new screen. */
   fun onScreenChanged() {
     popup.dismiss()
+    expand()
     snapControlsToEdge()
   }
 

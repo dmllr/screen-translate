@@ -34,4 +34,12 @@ object OverlayGeometry {
     }
     return x to y
   }
+
+  /** Left edge of the collapsed buttons' bump: on the screen edge nearer to the buttons. */
+  fun bumpX(controlsX: Int, controlsW: Int, screenW: Int, bumpW: Int): Int =
+    if (controlsX + controlsW / 2 < screenW / 2) 0 else screenW - bumpW
+
+  /** Top of the bump: centred on the buttons, kept on screen. */
+  fun bumpY(controlsY: Int, controlsH: Int, screenH: Int, bumpH: Int): Int =
+    (controlsY + controlsH / 2 - bumpH / 2).coerceIn(0, maxOf(0, screenH - bumpH))
 }

@@ -36,6 +36,7 @@ import com.eillance.screentranslate.controls.CaptureRoute
 import com.eillance.screentranslate.controls.ControlsState
 import com.eillance.screentranslate.controls.FloatingAction
 import com.eillance.screentranslate.controls.FloatingButtons
+import com.eillance.screentranslate.controls.IdleTimer
 import com.eillance.screentranslate.lang.Languages
 import com.eillance.screentranslate.ocr.Box
 import com.eillance.screentranslate.ocr.Frame
@@ -67,7 +68,8 @@ import java.util.concurrent.Executors
  * Foreground service holding the floating buttons, the overlay windows and, while it runs, the
  * screen recording (MediaProjection).
  *
- * The buttons stay up until the user hides them. Screen images come from the recording, which
+ * The buttons stay up until the user hides them, collapsing into a bump on the screen edge after
+ * a minute without use. Screen images come from the recording, which
  * the user starts from the buttons, or, when the app is the system assistant, from assist
  * screenshots, which need no recording ([FloatingButtons.routeFor]).
  *
@@ -99,7 +101,15 @@ class ScreenTranslateService : Service() {
   private var awaitingConsent = false
   private var continuousJob: Job? = null
   private var busy = false
-    set(value) { field = value; overlay.controls.busy = value }
+    set(value) {
+      field = value
+      overlay.controls.busy = value
+      if (!value) collapseTimer.restart()
+    }
+  private val collapseTimer = IdleTimer(scope, COLLAPSE_AFTER_MS) {
+    // Never fold the buttons away while they show progress or wait for the consent dialog.
+    if (busy || awaitingConsent) restartCollapseTimer() else overlay.collapse()
+  }
   private var shown: Shown? = null
   private val changeDetector = ChangeDetector()
 
@@ -116,6 +126,7 @@ class ScreenTranslateService : Service() {
       onLongPress = { toggleMode() },
       onBlockTap = ::offerCopy,
       onEmptyTap = ::clearOverlay,
+      onInteraction = ::restartCollapseTimer,
     )
     sharer = ScreenshotSharer(this)
   }
@@ -150,10 +161,15 @@ class ScreenTranslateService : Service() {
     overlay.attach()
     running = true
     refreshControls()
+    collapseTimer.restart()
     scope.launch {
       app.settings.state.distinctUntilChangedBy { it.mode }.collect { applyMode(it.mode) }
     }
     scope.launch { AssistantService.active.collect { refreshControls() } }
+  }
+
+  private fun restartCollapseTimer() {
+    collapseTimer.restart()
   }
 
   private fun refreshControls() {
@@ -189,6 +205,8 @@ class ScreenTranslateService : Service() {
 
   /** The assist gesture: always a fresh translation, even if one is showing. */
   private fun translateAgain() {
+    overlay.expand()
+    collapseTimer.restart()
     if (!continuous && overlay.translations.isShowingSomething) clearOverlay()
     translate()
   }
@@ -545,6 +563,7 @@ class ScreenTranslateService : Service() {
     private const val CHANNEL_ID = "screen_translate"
     private const val NOTIFICATION_ID = 1
     private const val CONSENT_DIALOG_SETTLE_MS = 400L
+    private const val COLLAPSE_AFTER_MS = 60_000L
     private const val ASSIST_HIDE_MS = 50L
     private const val ACTION_SHOW = "com.eillance.screentranslate.SHOW"
     private const val ACTION_HIDE = "com.eillance.screentranslate.HIDE"

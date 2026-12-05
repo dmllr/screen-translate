@@ -49,4 +49,15 @@ class OverlayGeometryTest {
     val (_, y) = OverlayGeometry.placePopup(Box(0, 10, 100, 1990), popupW = 100, popupH = 50, screenW = 1000, screenH = 2000, gap = 8)
     assertEquals(1950, y)
   }
+
+  @Test fun `the bump sits on the edge the buttons are nearer to`() {
+    assertEquals(0, OverlayGeometry.bumpX(controlsX = 20, controlsW = 130, screenW = 1080, bumpW = 40))
+    assertEquals(1040, OverlayGeometry.bumpX(controlsX = 930, controlsW = 130, screenW = 1080, bumpW = 40))
+  }
+
+  @Test fun `the bump is centred on the buttons vertically and stays on screen`() {
+    assertEquals(560, OverlayGeometry.bumpY(controlsY = 500, controlsH = 300, screenH = 2000, bumpH = 180))
+    assertEquals(0, OverlayGeometry.bumpY(controlsY = -100, controlsH = 100, screenH = 2000, bumpH = 180))
+    assertEquals(1820, OverlayGeometry.bumpY(controlsY = 1950, controlsH = 300, screenH = 2000, bumpH = 180))
+  }
 }

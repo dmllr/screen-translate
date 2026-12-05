@@ -169,6 +169,7 @@ dependencies {
   implementation(libs.onnxruntime.android)
 
   testImplementation(libs.junit)
+  testImplementation(libs.kotlinx.coroutines.test)
   // Android's org.json is a stub in local unit tests; use the real implementation there.
   testImplementation(libs.json)
 }

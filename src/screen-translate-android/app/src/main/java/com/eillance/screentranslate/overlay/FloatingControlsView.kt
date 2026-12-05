@@ -17,6 +17,9 @@ import kotlin.math.abs
 /**
  * The floating buttons, stacked vertically in one window so they move together.
  * Tap = the button's action, long-press on translate = switch mode, drag anywhere = move.
+ * When [collapsed] the view is a small bump on the screen edge instead: tap = expand, drag = move
+ * it up or down. Its touch area reaches further in than the drawn bump, past edge zones that
+ * some phones keep for themselves (e.g. Sony's Side Sense).
  * The translate button shows the app's icon (it means translate); the other glyphs are drawn in code.
  */
 @SuppressLint("ViewConstructor")
@@ -26,6 +29,7 @@ class FloatingControlsView(
   private val onLongPress: (FloatingAction) -> Unit,
   private val onDrag: (dx: Int, dy: Int) -> Unit,
   private val onDragEnd: () -> Unit,
+  private val onExpand: () -> Unit,
 ) : View(context) {
 
   var actions: List<FloatingAction> = listOf(FloatingAction.TRANSLATE)
@@ -37,11 +41,27 @@ class FloatingControlsView(
   var continuous = false
     set(value) { field = value; invalidate() }
 
+  var collapsed = false
+    set(value) {
+      field = value
+      contentDescription = if (value) "Show the Screen Translate buttons" else actions.joinToString { it.label }
+      invalidate()
+    }
+
+  /** Which screen edge the collapsed bump leans against. */
+  var bumpOnLeft = false
+    set(value) { field = value; invalidate() }
+
   private val density = resources.displayMetrics.density
   val buttonSize = (52 * density).toInt()
   private val gap = (8 * density).toInt()
 
   fun heightFor(count: Int): Int = count * buttonSize + (count - 1).coerceAtLeast(0) * gap
+
+  /** Window size of the collapsed bump; only [bumpVisibleWidth] of its width is drawn. */
+  val bumpWidth = (32 * density).toInt()
+  val bumpHeight = (64 * density).toInt()
+  private val bumpVisibleWidth = 12 * density
 
   private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
   private val glyph = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -56,6 +76,10 @@ class FloatingControlsView(
     style = Paint.Style.STROKE; strokeWidth = 3 * density; color = Color.WHITE
   }
   private val rect = RectF()
+  private val bumpFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x993F51B5.toInt() }
+  private val bumpGrip = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    color = 0xB3FFFFFF.toInt(); strokeWidth = 2 * density; strokeCap = Paint.Cap.ROUND
+  }
   private var sweepStart = 0f
 
   private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
@@ -75,6 +99,10 @@ class FloatingControlsView(
   }
 
   override fun onDraw(canvas: Canvas) {
+    if (collapsed) {
+      drawBump(canvas)
+      return
+    }
     val r = buttonSize / 2f
     actions.forEachIndexed { i, action ->
       val cx = width / 2f
@@ -83,6 +111,21 @@ class FloatingControlsView(
       canvas.drawCircle(cx, cy, r - density, fill)
       drawGlyph(canvas, action, cx, cy, r)
     }
+  }
+
+  /** A pill whose outer half is past the screen edge, so only the inner side shows rounded. */
+  private fun drawBump(canvas: Canvas) {
+    val w = width.toFloat()
+    val h = height.toFloat()
+    val v = bumpVisibleWidth
+    val cx = if (bumpOnLeft) {
+      canvas.drawRoundRect(-v, 0f, v, h, v, v, bumpFill)
+      v / 2
+    } else {
+      canvas.drawRoundRect(w - v, 0f, w + v, h, v, v, bumpFill)
+      w - v / 2
+    }
+    canvas.drawLine(cx, h * 0.35f, cx, h * 0.65f, bumpGrip)
   }
 
   private fun colorOf(action: FloatingAction): Int = when (action) {
@@ -144,6 +187,10 @@ class FloatingControlsView(
 
   @SuppressLint("ClickableViewAccessibility")
   override fun onTouchEvent(event: MotionEvent): Boolean {
+    if (collapsed) {
+      onBumpTouch(event)
+      return true
+    }
     when (event.actionMasked) {
       MotionEvent.ACTION_DOWN -> {
         downX = event.rawX; downY = event.rawY; lastX = downX; lastY = downY
@@ -174,6 +221,20 @@ class FloatingControlsView(
       MotionEvent.ACTION_CANCEL -> removeCallbacks(longPressRunnable)
     }
     return true
+  }
+
+  private fun onBumpTouch(event: MotionEvent) {
+    when (event.actionMasked) {
+      MotionEvent.ACTION_DOWN -> { downY = event.rawY; lastY = downY; dragging = false }
+      MotionEvent.ACTION_MOVE -> {
+        if (!dragging && abs(event.rawY - downY) > touchSlop) dragging = true
+        if (dragging) {
+          onDrag(0, (event.rawY - lastY).toInt())
+          lastY = event.rawY
+        }
+      }
+      MotionEvent.ACTION_UP -> if (dragging) onDragEnd() else { performClick(); onExpand() }
+    }
   }
 
   override fun performClick(): Boolean = super.performClick()
