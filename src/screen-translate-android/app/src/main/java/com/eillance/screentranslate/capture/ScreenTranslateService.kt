@@ -74,7 +74,7 @@ import java.util.concurrent.Executors
  * anyway, the buttons are gone until they are shown again.
  *
  * The buttons stay up until the user hides them, collapsing into a bump on the screen edge after
- * a minute without use. Screen images come from the recording, which
+ * a while without use (a setting, 15 s by default). Screen images come from the recording, which
  * the user starts from the buttons, or, when the app is the system assistant, from assist
  * screenshots, which need no recording ([FloatingButtons.routeFor]).
  *
@@ -111,7 +111,7 @@ class ScreenTranslateService : Service() {
       overlay.controls.busy = value
       if (!value) collapseTimer.restart()
     }
-  private val collapseTimer = IdleTimer(scope, COLLAPSE_AFTER_MS) {
+  private val collapseTimer = IdleTimer(scope, { app.settings.current.foldAfterSec * 1000L }) {
     // Never fold the buttons away while they show progress or wait for the consent dialog.
     if (busy || awaitingConsent) restartCollapseTimer() else overlay.collapse()
   }
@@ -588,7 +588,6 @@ class ScreenTranslateService : Service() {
     private const val CHANNEL_ID = "screen_translate"
     private const val NOTIFICATION_ID = 1
     private const val CONSENT_DIALOG_SETTLE_MS = 400L
-    private const val COLLAPSE_AFTER_MS = 60_000L
     private const val UNLOAD_MODELS_AFTER_MS = 10 * 60_000L
     private const val ASSIST_HIDE_MS = 50L
     private const val ACTION_SHOW = "com.eillance.screentranslate.SHOW"

@@ -82,8 +82,9 @@ Drag any button to move them; they snap to the nearest edge. With a translation 
 block (the small folded corner marks it) to copy its original text or its translation; tap
 elsewhere to dismiss. Copying works in tap mode, where the translation layer takes touches.
 
-After a minute without use the buttons fold into a small bump on the screen edge. Tap it to bring
-them back, or drag it up or down, for example away from an edge zone the phone uses itself.
+After 15 seconds without use (**Settings → Floating buttons**) the buttons fold into a small bump
+on the screen edge. Tap it to bring them back, or drag it up or down, for example away from an
+edge zone the phone uses itself.
 
 To remove the button, use **Hide the floating button** in the app. There is no notification while
 recording is off, so Android may also remove the button after a long time unused; show it again

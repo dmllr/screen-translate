@@ -87,6 +87,14 @@ fun SettingsScreen(contentPadding: PaddingValues, onOpenLicenses: () -> Unit, mo
       ) { v -> app.settings.update { it.copy(continuousIntervalMs = ((v / 100).roundToInt() * 100).toLong()) } }
     }
 
+    SectionCard("Floating buttons") {
+      LabeledSlider(
+        "Fold into the edge bump after ${s.foldAfterSec} s",
+        "Time without use before the buttons fold away. Tap the bump to bring them back.",
+        s.foldAfterSec.toFloat(), 5f..120f, steps = 22,
+      ) { v -> app.settings.update { it.copy(foldAfterSec = (v / 5).roundToInt() * 5) } }
+    }
+
     SectionCard("Overlay") {
       LabeledSlider(
         "Background opacity: ${(s.overlayOpacity * 100).roundToInt()}%",
