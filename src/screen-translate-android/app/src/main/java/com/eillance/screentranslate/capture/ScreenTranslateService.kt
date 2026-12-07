@@ -74,9 +74,10 @@ import java.util.concurrent.Executors
  * anyway, the buttons are gone until they are shown again.
  *
  * The buttons stay up until the user hides them, collapsing into a bump on the screen edge after
- * a while without use (a setting, 15 s by default). Screen images come from the recording, which
- * the user starts from the buttons, or, when the app is the system assistant, from assist
- * screenshots, which need no recording ([FloatingButtons.routeFor]).
+ * a while without use (a setting, 15 s by default). As the system assistant they are shown only
+ * on demand instead ([onDemand]). Screen images come from the recording, which the user starts
+ * from the buttons, or, when the app is the system assistant, from assist screenshots, which need
+ * no recording ([FloatingButtons.routeFor]).
  *
  * Tap mode:        translate → hide our windows → grab a clean frame → OCR + translate → show.
  * Continuous mode: poll recorded frames and compare them with a reference captured with the
@@ -112,8 +113,14 @@ class ScreenTranslateService : Service() {
       if (!value) collapseTimer.restart()
     }
   private val collapseTimer = IdleTimer(scope, { app.settings.current.foldAfterSec * 1000L }) {
-    // Never fold the buttons away while they show progress or wait for the consent dialog.
-    if (busy || awaitingConsent) restartCollapseTimer() else overlay.collapse()
+    when {
+      // Never fold the buttons away while they show progress or wait for the consent dialog.
+      busy || awaitingConsent -> restartCollapseTimer()
+      // On demand, the translation layer goes too: keep it while a translation is being read.
+      onDemand && overlay.translations.isShowingSomething -> restartCollapseTimer()
+      onDemand -> removeControls()
+      else -> overlay.collapse()
+    }
   }
   private var shown: Shown? = null
   private val changeDetector = ChangeDetector()
@@ -137,6 +144,13 @@ class ScreenTranslateService : Service() {
   }
 
   private val continuous get() = app.settings.current.mode == TranslateMode.CONTINUOUS
+  /**
+   * As the assistant (and not recording) the buttons come with the assist gesture and leave
+   * entirely when idle, instead of folding into the bump. No overlay window then stays up, so
+   * Android shows no "displaying over other apps" notice between uses.
+   */
+  private val onDemand get() =
+    recording == null && (AssistantService.active.value || AssistantService.isSelected(this))
   private val route get() = FloatingButtons.routeFor(recording != null, AssistantService.active.value, continuous)
 
   override fun onBind(intent: Intent?): IBinder? = null
@@ -152,6 +166,16 @@ class ScreenTranslateService : Service() {
       onInteraction = ::restartCollapseTimer,
     )
     sharer = ScreenshotSharer(this)
+    scope.launch {
+      app.settings.state.distinctUntilChangedBy { it.mode }.collect { applyMode(it.mode) }
+    }
+    scope.launch {
+      AssistantService.active.collect {
+        refreshControls()
+        // Becoming the assistant: a bump that is already up goes away once idle.
+        if (overlay.isAttached) collapseTimer.restart()
+      }
+    }
     ContextCompat.registerReceiver(this, screenOn, IntentFilter(Intent.ACTION_SCREEN_ON), ContextCompat.RECEIVER_NOT_EXPORTED)
   }
 
@@ -159,35 +183,52 @@ class ScreenTranslateService : Service() {
     when (intent?.action) {
       ACTION_SHOW -> showControls()
       // Restarted by the system after the process was killed.
-      null -> if (app.settings.current.floatingEnabled) showControls() else stopSelf()
+      null -> if (app.settings.current.floatingEnabled && !onDemand) showControls() else stopSelf()
       ACTION_HIDE -> {
         app.settings.update { it.copy(floatingEnabled = false) }
         stopSelf()
       }
-      ACTION_ASSIST_GESTURE -> if (overlay.isAttached) translateAgain() else showControls()
+      ACTION_ASSIST_GESTURE -> when {
+        overlay.isAttached -> translateAgain()
+        // The hidden on-demand buttons stand in for the bump: come back and translate.
+        onDemand -> if (showControls(remember = false)) translateAgain()
+        else -> showControls()
+      }
       ACTION_STOP_RECORDING -> stopRecording()
       ACTION_PROJECTION_RESULT -> onProjectionResult(intent)
     }
     return START_STICKY
   }
 
-  private fun showControls() {
+  /**
+   * @param remember bring the buttons back after a reboot, which an on-demand showing does not ask for.
+   * @return false if the app may not draw over other apps.
+   */
+  private fun showControls(remember: Boolean = true): Boolean {
     if (!Settings.canDrawOverlays(this)) {
       toast("Allow Screen Translate to draw over other apps")
       startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
       stopSelf()
-      return
+      return false
     }
-    app.settings.update { it.copy(floatingEnabled = true) }
-    if (overlay.isAttached) return
+    if (remember) app.settings.update { it.copy(floatingEnabled = true) }
+    if (overlay.isAttached) return true
+    overlay.expand()
     overlay.attach()
     running = true
     refreshControls()
     collapseTimer.restart()
-    scope.launch {
-      app.settings.state.distinctUntilChangedBy { it.mode }.collect { applyMode(it.mode) }
-    }
-    scope.launch { AssistantService.active.collect { refreshControls() } }
+    return true
+  }
+
+  /**
+   * The on-demand buttons are idle: remove every overlay window. The service stays to keep the
+   * models loaded for the next call, until they unload or Android stops it.
+   */
+  private fun removeControls() {
+    clearOverlay()
+    overlay.detach()
+    running = false
   }
 
   private fun restartCollapseTimer() {
@@ -374,6 +415,8 @@ class ScreenTranslateService : Service() {
     clearOverlay()
     leaveForeground()
     refreshControls()
+    // Back to on demand, for the assistant: idle buttons (or a bump) go away.
+    if (overlay.isAttached) collapseTimer.restart()
   }
 
   // --- tap mode -----------------------------------------------------------------------------

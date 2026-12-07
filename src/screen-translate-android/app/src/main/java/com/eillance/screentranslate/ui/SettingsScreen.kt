@@ -90,7 +90,8 @@ fun SettingsScreen(contentPadding: PaddingValues, onOpenLicenses: () -> Unit, mo
     SectionCard("Floating buttons") {
       LabeledSlider(
         "Fold into the edge bump after ${s.foldAfterSec} s",
-        "Time without use before the buttons fold away. Tap the bump to bring them back.",
+        "Time without use before the buttons fold away. Tap the bump to bring them back. When " +
+          "Screen Translate is your assistant app, they disappear instead, until the next assist gesture.",
         s.foldAfterSec.toFloat(), 5f..120f, steps = 22,
       ) { v -> app.settings.update { it.copy(foldAfterSec = (v / 5).roundToInt() * 5) } }
     }
@@ -147,9 +148,10 @@ private fun AssistantSection() {
     )
     Text(
       "Optional. As the assistant, the assist gesture (swipe from a bottom corner) or button shows the " +
-        "floating button, or translates the screen when the button is already there. Translation and " +
-        "screenshots then work without screen recording. Turn on \"Use screenshot\" in the assistant " +
-        "settings. It replaces your current assistant, including its voice input.",
+        "floating buttons and translates the screen. Without use the buttons disappear again, so nothing " +
+        "is drawn over your apps between uses. Translation and screenshots work without screen " +
+        "recording. Turn on \"Use screenshot\" in the assistant settings. It replaces your current " +
+        "assistant, including its voice input.",
       style = MaterialTheme.typography.bodySmall,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )

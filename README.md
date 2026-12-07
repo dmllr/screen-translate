@@ -94,10 +94,13 @@ from the app.
 
 Screen Translate can be your digital assistant app: **Settings → Assistant → Open assistant
 settings**, pick Screen Translate, and turn on **Use screenshot**. Then the assist gesture (swipe
-up from a bottom corner) or the assistant button:
+up from a bottom corner) or the assistant button shows the floating buttons and translates the
+screen.
 
-- shows the floating button if it is not there,
-- translates the screen if it is.
+The buttons are then on demand: after the same idle time they disappear instead of folding into
+a bump, and the translation goes with them once dismissed. Nothing is drawn over your apps between
+uses, so Android shows no "displaying over other apps" notice, and the buttons are not restored
+after a reboot. While screen recording is on they stay and fold as usual.
 
 As the assistant, translation and screenshots use the system's assist screenshot, so no screen
 recording is needed and the button set is translate (or dismiss) plus screenshot. Continuous
