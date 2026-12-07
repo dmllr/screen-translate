@@ -6,10 +6,12 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.graphics.Bitmap
@@ -25,6 +27,7 @@ import android.view.WindowManager
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import androidx.core.graphics.createBitmap
 import com.eillance.screentranslate.R
@@ -122,6 +125,17 @@ class ScreenTranslateService : Service() {
     }
   }
 
+  /**
+   * The idle timers count time asleep too, but their delays do not run while the device sleeps:
+   * catch up when the screen turns on, so a timeout that passed with the screen off acts at once.
+   */
+  private val screenOn = object : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+      collapseTimer.recheck()
+      unloadTimer.recheck()
+    }
+  }
+
   private val continuous get() = app.settings.current.mode == TranslateMode.CONTINUOUS
   private val route get() = FloatingButtons.routeFor(recording != null, AssistantService.active.value, continuous)
 
@@ -138,6 +152,7 @@ class ScreenTranslateService : Service() {
       onInteraction = ::restartCollapseTimer,
     )
     sharer = ScreenshotSharer(this)
+    ContextCompat.registerReceiver(this, screenOn, IntentFilter(Intent.ACTION_SCREEN_ON), ContextCompat.RECEIVER_NOT_EXPORTED)
   }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -511,6 +526,7 @@ class ScreenTranslateService : Service() {
 
   override fun onDestroy() {
     running = false
+    unregisterReceiver(screenOn)
     scope.cancel()
     overlay.detach()
     recording?.let { rec ->
