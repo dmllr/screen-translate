@@ -6,6 +6,7 @@ import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 
@@ -15,7 +16,10 @@ import androidx.activity.result.contract.ActivityResultContracts
  */
 class ProjectionRequestActivity : ComponentActivity() {
 
+  private var answered = false
+
   private val launcher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+    answered = true
     ScreenTranslateService.onProjectionResult(this, result.resultCode, result.data)
     finish()
   }
@@ -23,6 +27,16 @@ class ProjectionRequestActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     if (savedInstanceState == null) launcher.launch(captureIntent(this))
+  }
+
+  override fun onDestroy() {
+    // Finished without an answer (noHistory, or the system dropped the dialog): the service is
+    // still waiting, with its buttons busy and unable to fold, so tell it there is no recording.
+    if (isFinishing && !answered) {
+      runCatching { ScreenTranslateService.onProjectionResult(this, RESULT_CANCELED, null) }
+        .onFailure { Log.w("ProjectionRequest", "could not tell the service the consent was dropped", it) }
+    }
+    super.onDestroy()
   }
 
   companion object {

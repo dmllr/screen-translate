@@ -503,7 +503,9 @@ class ScreenTranslateService : Service() {
     val (w, h) = screenSize()
     recording?.capturer?.resize(w, h)
     clearOverlay()
+    // Rotation unfolds the bump onto the new screen's edge; fold it again once idle.
     overlay.onScreenChanged()
+    collapseTimer.restart()
     reference = null
   }
 
