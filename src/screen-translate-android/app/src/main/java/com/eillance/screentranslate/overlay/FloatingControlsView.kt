@@ -60,7 +60,7 @@ class FloatingControlsView(
   var collapsed = false
     set(value) {
       field = value
-      contentDescription = if (value) "Show the Screen Translate buttons" else actions.joinToString { it.label }
+      contentDescription = if (value) "Show the Copy & Translate buttons" else actions.joinToString { it.label }
       invalidate()
     }
 

@@ -1,9 +1,10 @@
-# Screen Translate
+# Screen Copy & Translate
 
-**Translate anything on your Android screen, fully offline.**
+**Copy or translate anything on your Android screen, fully offline.**
 
-Screen Translate puts a small floating button on top of your apps. Tap it, and the text on
-screen is replaced by a translation, right where the original was. It works in games, manga readers, chat
+Copy & Translate puts a small floating button on top of your apps. Tap it, and the text on
+screen is replaced by a translation, right where the original was. Or turn translation off and
+copy any text you see, even text that apps won't let you select. It works in games, manga readers, chat
 apps, menus: anything you can see, including text inside images.
 
 Everything runs on your phone. There are no accounts, no cloud APIs and no Google services.
@@ -21,7 +22,7 @@ After a one-time model download, it works in airplane mode.
 - **Copy mode.** Turn translation off and the button only marks the text on screen: tap a block
   to copy it, or copy all of it. No translation model is downloaded or loaded.
 - **Screenshots to share.** Share the screen as it is, or with the translations drawn on it.
-- **Assistant mode (optional).** Make Screen Translate your assistant app and the assist gesture
+- **Assistant mode (optional).** Make Copy & Translate your assistant app and the assist gesture
   translates the screen, with no screen recording at all. Or let the gesture only bring the
   buttons, for when you mostly share screenshots.
 - **Continuous mode (experimental).** Keeps the translation up to date as the screen changes,
@@ -95,8 +96,8 @@ from the app.
 
 ### Assistant mode
 
-Screen Translate can be your digital assistant app: **Settings → Assistant → Open assistant
-settings**, pick Screen Translate, and turn on **Use screenshot**. Then the assist gesture (swipe
+Copy & Translate can be your digital assistant app: **Settings → Assistant → Open assistant
+settings**, pick Copy & Translate, and turn on **Use screenshot**. Then the assist gesture (swipe
 up from a bottom corner) or the assistant button shows the floating buttons and translates the
 screen.
 
@@ -234,7 +235,7 @@ screen-translate/
 
 ## Acknowledgements
 
-Screen Translate is built on excellent open-source work:
+Copy & Translate is built on excellent open-source work:
 
 - [Bergamot](https://github.com/mozilla/translations) and the Firefox Translations models by
   Mozilla (MPL-2.0), running on [Marian NMT](https://marian-nmt.github.io/)

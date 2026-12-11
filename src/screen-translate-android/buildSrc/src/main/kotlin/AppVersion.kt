@@ -122,6 +122,6 @@ abstract class BumpVersion : DefaultTask() {
             VersionBump.BUILD -> " (BUILD raised)"
             VersionBump.BUILD_AND_RELEASE -> " (BUILD and RELEASE raised)"
         }
-        logger.lifecycle("Screen Translate ${version.name}, versionCode ${version.versionCode}$raised")
+        logger.lifecycle("Copy & Translate ${version.name}, versionCode ${version.versionCode}$raised")
     }
 }

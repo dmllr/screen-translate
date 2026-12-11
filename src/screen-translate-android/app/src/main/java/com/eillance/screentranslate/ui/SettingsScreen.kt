@@ -92,7 +92,7 @@ fun SettingsScreen(contentPadding: PaddingValues, onOpenLicenses: () -> Unit, mo
       LabeledSlider(
         "Fold into the edge bump after ${s.foldAfterSec} s",
         "Time without use before the buttons fold away. Tap the bump to bring them back. When " +
-          "Screen Translate is your assistant app, they disappear instead, until the next assist gesture.",
+          "Copy & Translate is your assistant app, they disappear instead, until the next assist gesture.",
         s.foldAfterSec.toFloat(), 5f..120f, steps = 22,
       ) { v -> app.settings.update { it.copy(foldAfterSec = (v / 5).roundToInt() * 5) } }
     }
@@ -109,7 +109,7 @@ fun SettingsScreen(contentPadding: PaddingValues, onOpenLicenses: () -> Unit, mo
 
     SectionCard("About") {
       Text(
-        "Screen Translate ${BuildConfig.VERSION_NAME}. Built on open-source software and openly licensed models.",
+        "Copy & Translate ${BuildConfig.VERSION_NAME}. Built on open-source software and openly licensed models.",
         style = MaterialTheme.typography.bodySmall,
       )
       OutlinedButton(onClick = onOpenLicenses) { Text("Open-source licenses") }
@@ -146,7 +146,7 @@ private fun AssistantSection() {
   }
   SectionCard("Assistant") {
     Text(
-      if (selected) "Screen Translate is your assistant app." else "Screen Translate is not your assistant app.",
+      if (selected) "Copy & Translate is your assistant app." else "Copy & Translate is not your assistant app.",
       color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
     )
     Text(

@@ -9,7 +9,7 @@ sealed interface AssistShot {
   data class Taken(val bitmap: Bitmap) : AssistShot
 
   enum class Unavailable(val message: String) : AssistShot {
-    NOT_ASSISTANT("Screen Translate is not the assistant app"),
+    NOT_ASSISTANT("Copy & Translate is not the assistant app"),
     /** The "Use screenshot" assistant setting is off, or the app on screen forbids capture. */
     REFUSED("No screenshot: turn on \"Use screenshot\" in the assistant settings, or this app blocks capture"),
     TIMEOUT("The screenshot did not arrive"),

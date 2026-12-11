@@ -65,9 +65,9 @@ fun HomeScreen(
       .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 24.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
-    Text("Screen Translate", style = MaterialTheme.typography.headlineMedium)
+    Text("Copy & Translate", style = MaterialTheme.typography.headlineMedium)
     Text(
-      "On-device OCR and translation. Nothing leaves your phone.",
+      "Copy or translate any text on your screen, on device. Nothing leaves your phone.",
       style = MaterialTheme.typography.bodyMedium,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -142,7 +142,7 @@ fun HomeScreen(
     if (running) {
       FilledTonalButton(onClick = onStop, modifier = Modifier.fillMaxWidth()) { Text("Hide the floating button") }
       Text(
-        "The button stays over your apps. Tap it to ${if (settings.translationOn) "translate the screen" else "find the text on screen"}, and again while it works to cancel. It first asks to start screen recording, unless Screen Translate is your assistant app (Settings). Recording runs until you stop it with the ■ button.",
+        "The button stays over your apps. Tap it to ${if (settings.translationOn) "translate the screen" else "find the text on screen"}, and again while it works to cancel. It first asks to start screen recording, unless Copy & Translate is your assistant app (Settings). Recording runs until you stop it with the ■ button.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )

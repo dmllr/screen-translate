@@ -212,7 +212,7 @@ class ScreenTranslateService : Service() {
    */
   private fun showControls(remember: Boolean = true): Boolean {
     if (!Settings.canDrawOverlays(this)) {
-      toast("Allow Screen Translate to draw over other apps")
+      toast("Allow Copy & Translate to draw over other apps")
       startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
       stopSelf()
       return false
@@ -619,7 +619,7 @@ class ScreenTranslateService : Service() {
     }
     val banner = result.missingModels.takeIf { it.isNotEmpty() }?.let { missing ->
       "Missing translation models: " + missing.joinToString { "${Languages.name(it.first)} → ${Languages.name(it.second)}" } +
-        ". Install them in Screen Translate."
+        ". Install them in Copy & Translate."
     }
     overlay.translations.show(items, result.frameWidth, result.frameHeight, banner, app.settings.current.overlayOpacity)
     val showing = items.isNotEmpty() || banner != null
