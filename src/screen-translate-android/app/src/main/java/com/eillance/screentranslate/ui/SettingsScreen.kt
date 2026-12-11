@@ -18,6 +18,7 @@ import androidx.compose.material3.OutlinedButton
 import com.eillance.screentranslate.BuildConfig
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -135,6 +136,8 @@ private fun LabeledSlider(
 @Composable
 private fun AssistantSection() {
   val context = LocalContext.current
+  val app = context.app
+  val s by app.settings.state.collectAsState()
   var selected by remember { mutableStateOf(AssistantService.isSelected(context)) }
   // The choice is made in the system settings, so look again whenever the user comes back.
   LifecycleResumeEffect(Unit) {
@@ -148,13 +151,25 @@ private fun AssistantSection() {
     )
     Text(
       "Optional. As the assistant, the assist gesture (swipe from a bottom corner) or button shows the " +
-        "floating buttons and translates the screen. Without use the buttons disappear again, so nothing " +
+        "floating buttons. Without use the buttons disappear again, so nothing " +
         "is drawn over your apps between uses. Translation and screenshots work without screen " +
         "recording. Turn on \"Use screenshot\" in the assistant settings. It replaces your current " +
         "assistant, including its voice input.",
       style = MaterialTheme.typography.bodySmall,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Column(Modifier.weight(1f)) {
+        Text("Translate right away")
+        Text(
+          if (s.assistTranslates) "The assist gesture shows the buttons and translates the screen."
+          else "The assist gesture only shows the buttons, for example to share a screenshot. Tap translate when you need it.",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+      Switch(s.assistTranslates, { v -> app.settings.update { it.copy(assistTranslates = v) } })
+    }
     OutlinedButton(onClick = { openAssistantSettings(context) }) { Text("Open assistant settings") }
   }
 }

@@ -194,12 +194,7 @@ class ScreenTranslateService : Service() {
         app.settings.update { it.copy(floatingEnabled = false) }
         stopSelf()
       }
-      ACTION_ASSIST_GESTURE -> when {
-        overlay.isAttached -> translateAgain()
-        // The hidden on-demand buttons stand in for the bump: come back and translate.
-        onDemand -> if (showControls(remember = false)) translateAgain()
-        else -> showControls()
-      }
+      ACTION_ASSIST_GESTURE -> onAssistGesture()
       ACTION_STOP_RECORDING -> stopRecording()
       ACTION_PROJECTION_RESULT -> onProjectionResult(intent)
     }
@@ -286,7 +281,24 @@ class ScreenTranslateService : Service() {
     translateJob = null
   }
 
-  /** The assist gesture: always a fresh translation, even if one is showing. */
+  /**
+   * The assist gesture brings the buttons, and translates too unless the user only wants the
+   * buttons (to share a screenshot, say).
+   */
+  private fun onAssistGesture() {
+    val alsoTranslate = app.settings.current.assistTranslates
+    when {
+      overlay.isAttached -> if (alsoTranslate) translateAgain() else {
+        overlay.expand()
+        collapseTimer.restart()
+      }
+      // The hidden on-demand buttons stand in for the bump: come back (and translate).
+      onDemand -> if (showControls(remember = false) && alsoTranslate) translateAgain()
+      else -> showControls()
+    }
+  }
+
+  /** A fresh translation, even if one is showing. */
   private fun translateAgain() {
     overlay.expand()
     collapseTimer.restart()

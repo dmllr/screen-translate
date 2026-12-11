@@ -20,7 +20,8 @@ After a one-time model download, it works in airplane mode.
 - **Copy any block.** Tap a translated block to copy its original text or its translation.
 - **Screenshots to share.** Share the screen as it is, or with the translations drawn on it.
 - **Assistant mode (optional).** Make Screen Translate your assistant app and the assist gesture
-  translates the screen, with no screen recording at all.
+  translates the screen, with no screen recording at all. Or let the gesture only bring the
+  buttons, for when you mostly share screenshots.
 - **Continuous mode (experimental).** Keeps the translation up to date as the screen changes,
   for example while you read a visual novel or scroll a chat.
 - **Any language → your language.** The language of each text block is detected automatically,

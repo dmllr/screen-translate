@@ -27,6 +27,8 @@ data class AppSettings(
   val overlayOpacity: Float = 0.92f,
   /** Seconds without use before the floating buttons fold into the edge bump. */
   val foldAfterSec: Int = 15,
+  /** As the assistant: the assist gesture also translates, rather than only showing the buttons. */
+  val assistTranslates: Boolean = true,
   /** The floating buttons are on; they come back after a reboot or an app update. */
   val floatingEnabled: Boolean = false,
 )
@@ -52,6 +54,7 @@ class SettingsStore(context: Context) {
       .putInt(K_THREADS, next.translationThreads)
       .putFloat(K_OPACITY, next.overlayOpacity)
       .putInt(K_FOLD_AFTER, next.foldAfterSec)
+      .putBoolean(K_ASSIST_TRANSLATES, next.assistTranslates)
       .putBoolean(K_FLOATING, next.floatingEnabled)
       .apply()
     _state.value = next
@@ -70,6 +73,7 @@ class SettingsStore(context: Context) {
       translationThreads = prefs.getInt(K_THREADS, d.translationThreads),
       overlayOpacity = prefs.getFloat(K_OPACITY, d.overlayOpacity),
       foldAfterSec = prefs.getInt(K_FOLD_AFTER, d.foldAfterSec),
+      assistTranslates = prefs.getBoolean(K_ASSIST_TRANSLATES, d.assistTranslates),
       floatingEnabled = prefs.getBoolean(K_FLOATING, d.floatingEnabled),
     )
   }
@@ -85,6 +89,7 @@ class SettingsStore(context: Context) {
     const val K_THREADS = "translation_threads"
     const val K_OPACITY = "overlay_opacity"
     const val K_FOLD_AFTER = "fold_after_sec"
+    const val K_ASSIST_TRANSLATES = "assist_translates"
     const val K_FLOATING = "floating_enabled"
   }
 }
