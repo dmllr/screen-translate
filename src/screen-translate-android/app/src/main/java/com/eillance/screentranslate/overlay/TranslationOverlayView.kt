@@ -24,7 +24,8 @@ data class OverlayItem(val box: Box, val text: String, val original: String, val
 /**
  * Full-screen view that paints translated text over the original text, on a background sampled
  * from around the original block so it blends into the app. When [interactive], each block shows
- * a small corner fold as a hint that it can be tapped.
+ * a small corner fold as a hint that it can be tapped. With [highlight] (copy mode) it only marks
+ * the blocks, leaving their text readable.
  */
 @SuppressLint("ViewConstructor")
 class TranslationOverlayView(context: Context) : View(context) {
@@ -34,6 +35,7 @@ class TranslationOverlayView(context: Context) : View(context) {
   private var frameH = 1
   private var banner: String? = null
   private var opacity = 0.92f
+  private var highlight = false
 
   private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
   private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
@@ -43,12 +45,18 @@ class TranslationOverlayView(context: Context) : View(context) {
   private val layoutCache = HashMap<OverlayItem, StaticLayout>()
   private val markPaint = Paint(Paint.ANTI_ALIAS_FLAG)
   private val markPath = Path()
+  private val highlightFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x333F51B5 }
+  private val highlightStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    color = 0xCC3F51B5.toInt(); style = Paint.Style.STROKE; strokeWidth = 1.5f * resources.displayMetrics.density
+  }
 
   var interactive = false
     set(value) { field = value; invalidate() }
 
-  fun show(items: List<OverlayItem>, frameWidth: Int, frameHeight: Int, banner: String?, opacity: Float) {
+  /** @param highlight mark the blocks instead of drawing [OverlayItem.text] over them. */
+  fun show(items: List<OverlayItem>, frameWidth: Int, frameHeight: Int, banner: String?, opacity: Float, highlight: Boolean = false) {
     this.items = items
+    this.highlight = highlight
     this.frameW = max(1, frameWidth)
     this.frameH = max(1, frameHeight)
     this.banner = banner
@@ -60,6 +68,9 @@ class TranslationOverlayView(context: Context) : View(context) {
   fun clear() = show(emptyList(), frameW, frameH, null, opacity)
 
   val isShowingSomething: Boolean get() = items.isNotEmpty() || banner != null
+
+  /** The blocks shown, top to bottom. */
+  val shownItems: List<OverlayItem> get() = items.sortedWith(compareBy({ it.box.top }, { it.box.left }))
 
   /** The block under view point ([x], [y]), if any. */
   fun itemAt(x: Float, y: Float): OverlayItem? {
@@ -76,6 +87,10 @@ class TranslationOverlayView(context: Context) : View(context) {
   }
 
   override fun onDraw(canvas: Canvas) {
+    if (highlight) {
+      drawHighlights(canvas)
+      return
+    }
     drawItems(canvas, scaleX(), scaleY(), layoutCache, hints = interactive)
     banner?.let { drawBanner(canvas, it) }
   }
@@ -100,6 +115,16 @@ class TranslationOverlayView(context: Context) : View(context) {
       layout.draw(canvas)
       canvas.restore()
       if (hints) drawTapHint(canvas, rect.right, bottom, item.foreground)
+    }
+  }
+
+  private fun drawHighlights(canvas: Canvas) {
+    val pad = 2f * resources.displayMetrics.density
+    for (item in items) {
+      rect.set(item.box.left * scaleX(), item.box.top * scaleY(), item.box.right * scaleX(), item.box.bottom * scaleY())
+      rect.inset(-pad, -pad)
+      canvas.drawRoundRect(rect, pad * 2, pad * 2, highlightFill)
+      canvas.drawRoundRect(rect, pad * 2, pad * 2, highlightStroke)
     }
   }
 

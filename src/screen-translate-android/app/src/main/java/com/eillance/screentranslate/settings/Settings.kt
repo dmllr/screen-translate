@@ -14,6 +14,11 @@ enum class TranslateMode {
 }
 
 data class AppSettings(
+  /**
+   * Off: copy mode. The button only finds the text on screen, to copy it; no language detection
+   * or translation model is loaded.
+   */
+  val translationOn: Boolean = true,
   val targetLanguage: String = "en",
   /** Used when auto-detection fails or is disabled. */
   val fallbackSourceLanguage: String = "ja",
@@ -44,6 +49,7 @@ class SettingsStore(context: Context) {
   fun update(transform: (AppSettings) -> AppSettings) {
     val next = transform(_state.value)
     prefs.edit()
+      .putBoolean(K_TRANSLATION_ON, next.translationOn)
       .putString(K_TARGET, next.targetLanguage)
       .putString(K_FALLBACK, next.fallbackSourceLanguage)
       .putBoolean(K_AUTO, next.autoDetect)
@@ -63,6 +69,7 @@ class SettingsStore(context: Context) {
   private fun read(): AppSettings {
     val d = AppSettings()
     return AppSettings(
+      translationOn = prefs.getBoolean(K_TRANSLATION_ON, d.translationOn),
       targetLanguage = prefs.getString(K_TARGET, d.targetLanguage) ?: d.targetLanguage,
       fallbackSourceLanguage = prefs.getString(K_FALLBACK, d.fallbackSourceLanguage) ?: d.fallbackSourceLanguage,
       autoDetect = prefs.getBoolean(K_AUTO, d.autoDetect),
@@ -79,6 +86,7 @@ class SettingsStore(context: Context) {
   }
 
   private companion object {
+    const val K_TRANSLATION_ON = "translation_on"
     const val K_TARGET = "target_language"
     const val K_FALLBACK = "fallback_source_language"
     const val K_AUTO = "auto_detect"

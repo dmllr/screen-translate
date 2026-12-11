@@ -160,10 +160,14 @@ private fun AssistantSection() {
     )
     Row(verticalAlignment = Alignment.CenterVertically) {
       Column(Modifier.weight(1f)) {
-        Text("Translate right away")
+        Text(if (s.translationOn) "Translate right away" else "Find text right away")
         Text(
-          if (s.assistTranslates) "The assist gesture shows the buttons and translates the screen."
-          else "The assist gesture only shows the buttons, for example to share a screenshot. Tap translate when you need it.",
+          when {
+            !s.assistTranslates ->
+              "The assist gesture only shows the buttons, for example to share a screenshot. Tap the main button when you need it."
+            s.translationOn -> "The assist gesture shows the buttons and translates the screen."
+            else -> "The assist gesture shows the buttons and marks the text on screen, to copy."
+          },
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

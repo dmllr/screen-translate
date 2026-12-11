@@ -27,6 +27,7 @@ import com.eillance.screentranslate.app
 import com.eillance.screentranslate.lang.Languages
 import com.eillance.screentranslate.models.ModelPack
 import com.eillance.screentranslate.models.PackState
+import com.eillance.screentranslate.settings.AppSettings
 import com.eillance.screentranslate.settings.TranslateMode
 
 @Composable
@@ -49,7 +50,9 @@ fun HomeScreen(
   LaunchedEffect(Unit) { if (catalog.isEmpty()) app.models.refreshCatalog() }
 
   val missingRequired = app.models.missingRequired().filter { states[it.id] !is PackState.Installed }
-  val neededDirections = app.requiredDirections(settings.fallbackSourceLanguage, settings.targetLanguage)
+  // Copy mode needs no translation models.
+  val neededDirections =
+    if (settings.translationOn) app.requiredDirections(settings.fallbackSourceLanguage, settings.targetLanguage) else emptyList()
   val neededPacks: List<ModelPack> = neededDirections.mapNotNull { (f, t) -> catalog.firstOrNull { it.from == f && it.to == t } }
   val missingTranslation = neededPacks.filter { states[it.id] !is PackState.Installed }
   val unavailable = neededDirections.filter { (f, t) -> catalog.isNotEmpty() && catalog.none { it.from == f && it.to == t } }
@@ -69,24 +72,21 @@ fun HomeScreen(
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 
-    SectionCard("Languages") {
-      LanguagePicker("Translate into", Languages.all, settings.targetLanguage) { code ->
-        app.settings.update { it.copy(targetLanguage = code) }
-      }
-      LanguagePicker("Usual source language (fallback)", Languages.all, settings.fallbackSourceLanguage) { code ->
-        app.settings.update { it.copy(fallbackSourceLanguage = code) }
-      }
+    SectionCard("Translation") {
       Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-          Text("Detect language automatically")
+          Text("Translate")
           Text(
-            "Any language on screen → ${Languages.name(settings.targetLanguage)}. Falls back to the source above when unsure.",
+            if (settings.translationOn) "The button translates the text on screen."
+            else "Copy mode: the button only marks the text on screen. Tap a block to copy it, or share a " +
+              "screenshot. No translation models are loaded.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
-        Switch(settings.autoDetect, { v -> app.settings.update { it.copy(autoDetect = v) } })
+        Switch(settings.translationOn, { v -> app.settings.update { it.copy(translationOn = v) } })
       }
+      if (settings.translationOn) LanguageSettings(settings, onChange = app.settings::update)
     }
 
     if (missingRequired.isNotEmpty() || missingTranslation.isNotEmpty() || unavailable.isNotEmpty()) {
@@ -102,7 +102,7 @@ fun HomeScreen(
             Text(if (downloading) "Downloading…" else "Download ${formatSize(toInstall.sumOf { it.totalSize })}")
           }
         }
-        if (catalog.isEmpty()) {
+        if (catalog.isEmpty() && settings.translationOn) {
           Text("Loading the translation model list…", style = MaterialTheme.typography.bodySmall)
         }
         unavailable.forEach { (f, t) ->
@@ -121,7 +121,7 @@ fun HomeScreen(
       PermissionRow("Notifications", "Shows when screen recording is on, with a Stop button.", permissions.notifications, onRequestNotifications)
     }
 
-    SectionCard("Mode") {
+    if (settings.translationOn) SectionCard("Mode") {
       Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
           Text("Continuous translation (experimental)")
@@ -142,7 +142,7 @@ fun HomeScreen(
     if (running) {
       FilledTonalButton(onClick = onStop, modifier = Modifier.fillMaxWidth()) { Text("Hide the floating button") }
       Text(
-        "The button stays over your apps. Tap it to translate the screen. It first asks to start screen recording, unless Screen Translate is your assistant app (Settings). Recording runs until you stop it with the ■ button.",
+        "The button stays over your apps. Tap it to ${if (settings.translationOn) "translate the screen" else "find the text on screen"}, and again while it works to cancel. It first asks to start screen recording, unless Screen Translate is your assistant app (Settings). Recording runs until you stop it with the ■ button.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
@@ -156,6 +156,27 @@ fun HomeScreen(
         )
       }
     }
+  }
+}
+
+@Composable
+private fun LanguageSettings(settings: AppSettings, onChange: ((AppSettings) -> AppSettings) -> Unit) {
+  LanguagePicker("Translate into", Languages.all, settings.targetLanguage) { code ->
+    onChange { it.copy(targetLanguage = code) }
+  }
+  LanguagePicker("Usual source language (fallback)", Languages.all, settings.fallbackSourceLanguage) { code ->
+    onChange { it.copy(fallbackSourceLanguage = code) }
+  }
+  Row(verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.weight(1f)) {
+      Text("Detect language automatically")
+      Text(
+        "Any language on screen → ${Languages.name(settings.targetLanguage)}. Falls back to the source above when unsure.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    }
+    Switch(settings.autoDetect, { v -> onChange { it.copy(autoDetect = v) } })
   }
 }
 

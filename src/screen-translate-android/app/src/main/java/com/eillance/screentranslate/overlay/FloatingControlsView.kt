@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -21,7 +22,8 @@ import kotlin.math.abs
  * When [collapsed] the view is a small bump on the screen edge instead: tap = expand, drag = move
  * it up or down. Its touch area reaches further in than the drawn bump, past edge zones that
  * some phones keep for themselves (e.g. Sony's Side Sense).
- * The translate button shows the app's icon (it means translate); the other glyphs are drawn in code.
+ * The translate button shows the app's icon (it means translate), or a copy sign in copy mode; the
+ * other glyphs are drawn in code.
  */
 @SuppressLint("ViewConstructor")
 class FloatingControlsView(
@@ -46,6 +48,14 @@ class FloatingControlsView(
 
   var continuous = false
     set(value) { field = value; invalidate() }
+
+  /** Translation is off: the translate button finds text to copy, and shows a copy sign. */
+  var copyMode = false
+    set(value) {
+      field = value
+      if (!collapsed) contentDescription = actions.joinToString { it.label }
+      invalidate()
+    }
 
   var collapsed = false
     set(value) {
@@ -82,6 +92,7 @@ class FloatingControlsView(
     style = Paint.Style.STROKE; strokeWidth = 3 * density; color = Color.WHITE
   }
   private val rect = RectF()
+  private val copyPath = Path()
   private val bumpFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x993F51B5.toInt() }
   private val bumpGrip = Paint(Paint.ANTI_ALIAS_FLAG).apply {
     color = 0xB3FFFFFF.toInt(); strokeWidth = 2 * density; strokeCap = Paint.Cap.ROUND
@@ -148,12 +159,7 @@ class FloatingControlsView(
     val s = r * 0.36f
     when (action) {
       FloatingAction.TRANSLATE -> {
-        val half = r * 0.62f
-        val top = if (continuous) cy - half - r * 0.12f else cy - half
-        appIcon.setBounds((cx - half).toInt(), top.toInt(), (cx + half).toInt(), (top + 2 * half).toInt())
-        appIcon.draw(canvas)
-        // Continuous mode keeps its sign under the icon (the colour alone would not tell it apart).
-        if (continuous) canvas.drawText("∞", cx, cy + r * 0.78f, label)
+        if (copyMode) drawCopySign(canvas, cx, cy, s) else drawAppIcon(canvas, cx, cy, r)
         if (busy) {
           val inset = 3 * density
           rect.set(cx - r + inset, cy - r + inset, cx + r - inset, cy + r - inset)
@@ -182,6 +188,31 @@ class FloatingControlsView(
         }
       }
     }
+  }
+
+  private fun drawAppIcon(canvas: Canvas, cx: Float, cy: Float, r: Float) {
+    val half = r * 0.62f
+    val top = if (continuous) cy - half - r * 0.12f else cy - half
+    appIcon.setBounds((cx - half).toInt(), top.toInt(), (cx + half).toInt(), (top + 2 * half).toInt())
+    appIcon.draw(canvas)
+    // Continuous mode keeps its sign under the icon (the colour alone would not tell it apart).
+    if (continuous) canvas.drawText("∞", cx, cy + r * 0.78f, label)
+  }
+
+  /** Two overlapping sheets, the usual copy sign. */
+  private fun drawCopySign(canvas: Canvas, cx: Float, cy: Float, s: Float) {
+    val w = s * 0.75f
+    val h = s * 0.95f
+    val o = s * 0.3f
+    val corner = s * 0.2f
+    // The back sheet shows only its left and top edges, behind the front one.
+    copyPath.reset()
+    copyPath.moveTo(cx - o - w, cy - o + h)
+    copyPath.lineTo(cx - o - w, cy - o - h + corner)
+    copyPath.quadTo(cx - o - w, cy - o - h, cx - o - w + corner, cy - o - h)
+    copyPath.lineTo(cx - o + w, cy - o - h)
+    canvas.drawPath(copyPath, glyph)
+    canvas.drawRoundRect(cx + o - w, cy + o - h, cx + o + w, cy + o + h, corner, corner, glyph)
   }
 
   private fun actionAt(y: Float): FloatingAction? {
@@ -248,8 +279,12 @@ class FloatingControlsView(
   private val FloatingAction.label: String
     get() = when (this) {
       FloatingAction.STOP_RECORDING -> "Stop screen recording"
-      FloatingAction.TRANSLATE -> if (busy) "Stop translating" else "Translate the screen"
-      FloatingAction.DISMISS -> "Dismiss the translation"
+      FloatingAction.TRANSLATE -> when {
+        busy -> if (copyMode) "Stop finding text" else "Stop translating"
+        copyMode -> "Find text to copy"
+        else -> "Translate the screen"
+      }
+      FloatingAction.DISMISS -> if (copyMode) "Dismiss the text marks" else "Dismiss the translation"
       FloatingAction.SCREENSHOT -> "Share a screenshot"
     }
 }

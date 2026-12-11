@@ -18,6 +18,8 @@ After a one-time model download, it works in airplane mode.
 - **Tap to translate.** Tap the floating button and the whole screen is translated. Tap again to
   dismiss. Tap it while it works to cancel.
 - **Copy any block.** Tap a translated block to copy its original text or its translation.
+- **Copy mode.** Turn translation off and the button only marks the text on screen: tap a block
+  to copy it, or copy all of it. No translation model is downloaded or loaded.
 - **Screenshots to share.** Share the screen as it is, or with the translations drawn on it.
 - **Assistant mode (optional).** Make Screen Translate your assistant app and the assist gesture
   translates the screen, with no screen recording at all. Or let the gesture only bring the

@@ -84,6 +84,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  *
  * Tap mode:        translate → hide our windows → grab a clean frame → OCR + translate → show.
  *                  Tapping the button again while it works cancels the translation.
+ * Copy mode:       translation is off; the same, but the found text blocks are only marked, to
+ *                  copy them. No language detection or translation model is loaded.
  * Continuous mode: poll recorded frames and compare them with a reference captured with the
  *                  current translations showing; when the content changes and then settles,
  *                  re-translate. See [ChangeDetector].
@@ -149,7 +151,10 @@ class ScreenTranslateService : Service() {
     }
   }
 
-  private val continuous get() = app.settings.current.mode == TranslateMode.CONTINUOUS
+  /** Off in copy mode, where the button only finds text to copy. */
+  private val translating get() = app.settings.current.translationOn
+  /** Continuous mode keeps translations current; copy mode has none, so it is always tap mode. */
+  private val continuous get() = app.settings.current.let { it.mode == TranslateMode.CONTINUOUS && it.translationOn }
   /**
    * As the assistant (and not recording) the buttons come with the assist gesture and leave
    * entirely when idle, instead of folding into the bump. No overlay window then stays up, so
@@ -173,7 +178,7 @@ class ScreenTranslateService : Service() {
     )
     sharer = ScreenshotSharer(this)
     scope.launch {
-      app.settings.state.distinctUntilChangedBy { it.mode }.collect { applyMode(it.mode) }
+      app.settings.state.distinctUntilChangedBy { it.mode to it.translationOn }.collect { applyMode() }
     }
     scope.launch {
       AssistantService.active.collect {
@@ -244,6 +249,7 @@ class ScreenTranslateService : Service() {
       continuous = continuous,
     )
     overlay.controls.continuous = state.continuous
+    overlay.controls.copyMode = !translating
     overlay.setActions(FloatingButtons.actionsFor(state))
   }
 
@@ -307,6 +313,10 @@ class ScreenTranslateService : Service() {
   }
 
   private fun toggleMode() {
+    if (!translating) {
+      toast("Continuous translation needs translation on")
+      return
+    }
     val next = if (continuous) TranslateMode.TAP else TranslateMode.CONTINUOUS
     app.settings.update { it.copy(mode = next) }
     toast(if (next == TranslateMode.CONTINUOUS) "Continuous translation on" else "Tap-to-translate mode")
@@ -321,24 +331,33 @@ class ScreenTranslateService : Service() {
     refreshControls()
   }
 
-  private fun applyMode(mode: TranslateMode) {
+  private fun applyMode() {
     continuousJob?.cancel()
     clearOverlay()
     reference = null
-    overlay.translations.interactive = mode == TranslateMode.TAP
+    overlay.translations.interactive = !continuous
     overlay.setLayerMode(LayerMode.PASS_THROUGH)
-    if (mode == TranslateMode.CONTINUOUS && recording != null) continuousJob = scope.launch { continuousLoop() }
+    if (continuous && recording != null) continuousJob = scope.launch { continuousLoop() }
+    // Copy mode keeps no translation models in memory.
+    if (!translating) worker.executor.execute { app.pipeline.releaseTranslation() }
     refreshControls()
   }
 
   private fun offerCopy(item: OverlayItem, screenBox: Box) {
-    overlay.popup.show(
-      screenBox,
+    val choices = if (translating) {
       listOf(
         Choice("Copy original") { copy("Original text", item.original) },
         Choice("Copy translation") { copy("Translation", item.text) },
-      ),
-    )
+      )
+    } else {
+      listOf(
+        Choice("Copy text") { copy("Text", item.original) },
+        Choice("Copy all text") {
+          copy("Text", overlay.translations.shownItems.joinToString("\n\n") { it.original })
+        },
+      )
+    }
+    overlay.popup.show(screenBox, choices)
   }
 
   private fun copy(label: String, text: String) {
@@ -351,6 +370,11 @@ class ScreenTranslateService : Service() {
     val current = shown
     if (current == null || !overlay.translations.isShowingSomething) {
       scope.launch { shareFreshScreenshot() }
+      return
+    }
+    // Copy mode draws no translations: the screen as it is, without the marks.
+    if (!translating) {
+      scope.launch { share(current.frame.toBitmap()) }
       return
     }
     overlay.popup.show(
@@ -470,7 +494,7 @@ class ScreenTranslateService : Service() {
       toast(e.message ?: "Models missing")
     } catch (e: Exception) {
       Log.e(TAG, "translation failed", e)
-      toast("Translation failed: ${e.message}")
+      toast((if (translating) "Translation failed: " else "Finding text failed: ") + e.message)
     } finally {
       busy = false
       refreshControls()
@@ -587,6 +611,7 @@ class ScreenTranslateService : Service() {
 
   /** @return true if anything is displayed. */
   private fun render(result: PipelineResult, frame: Frame): Boolean {
+    if (!translating) return renderMarks(result, frame)
     val items = result.blocks.mapNotNull { tb ->
       val text = tb.translation?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
       val (bg, fg) = TranslationOverlayView.colorsFor(frame, tb.block.box)
@@ -598,6 +623,18 @@ class ScreenTranslateService : Service() {
     }
     overlay.translations.show(items, result.frameWidth, result.frameHeight, banner, app.settings.current.overlayOpacity)
     val showing = items.isNotEmpty() || banner != null
+    shown = if (showing) Shown(frame) else null
+    refreshControls()
+    return showing
+  }
+
+  /** Copy mode: mark every block found, to tap and copy. */
+  private fun renderMarks(result: PipelineResult, frame: Frame): Boolean {
+    val items = result.blocks.filter { it.block.text.isNotBlank() }.map { tb ->
+      OverlayItem(tb.block.box, tb.block.text, tb.block.text, 0, 0)
+    }
+    overlay.translations.show(items, result.frameWidth, result.frameHeight, null, 1f, highlight = true)
+    val showing = items.isNotEmpty()
     shown = if (showing) Shown(frame) else null
     refreshControls()
     return showing

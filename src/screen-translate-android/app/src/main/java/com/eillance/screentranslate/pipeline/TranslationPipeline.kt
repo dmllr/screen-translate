@@ -42,7 +42,8 @@ data class PipelineResult(
 class NotReadyException(message: String) : Exception(message)
 
 /**
- * Frame → OCR → layout → language detection → translation. Engines are created lazily and
+ * Frame → OCR → layout → language detection → translation; with translation off (copy mode) only
+ * OCR and layout, and the language and translation engines stay unloaded. Engines are created lazily and
  * rebuilt when the relevant settings or installed models change. Not thread-safe: run it on a
  * single worker thread.
  */
@@ -76,6 +77,16 @@ class TranslationPipeline(
     checkNotCancelled(cancelled)
 
     val texts = blocks.map { it.text }
+    if (!s.translationOn) {
+      Log.d(TAG, "blocks=${blocks.size} ocr=${t1 - t0}ms (copy mode)")
+      return PipelineResult(
+        frameWidth = frame.width,
+        frameHeight = frame.height,
+        blocks = blocks.map { TranslatedBlock(it, sourceLanguage = null, translation = null) },
+        missingModels = emptySet(),
+        timings = PipelineResult.Timings(t1 - t0, 0, 0),
+      )
+    }
     val languages: List<String?> = if (s.autoDetect) {
       LanguageDetector(ensureClassifier()).detectAll(texts, s.fallbackSourceLanguage)
     } else {
@@ -161,6 +172,12 @@ class TranslationPipeline(
   fun invalidate() {
     ocr?.close(); ocr = null; ocrSignature = null
     classifier?.close(); classifier = null
+  }
+
+  /** Frees the language detector and the translation models (hundreds of MB); OCR stays loaded. */
+  fun releaseTranslation() {
+    classifier?.close(); classifier = null
+    translator?.close(); translator = null
   }
 
   override fun close() {
