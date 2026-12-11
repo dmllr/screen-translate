@@ -10,6 +10,7 @@ import com.eillance.screentranslate.models.ModelPack
 import java.io.Closeable
 import java.io.File
 import java.nio.FloatBuffer
+import java.util.concurrent.CancellationException
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -66,21 +67,22 @@ class PaddleOcr(
     require(this.recognizers.isNotEmpty()) { "At least one recognizer is required" }
   }
 
-  fun recognize(frame: Frame): List<OcrLine> {
+  /** @param cancelled checked between batches; when it turns true, throws [CancellationException]. */
+  fun recognize(frame: Frame, cancelled: () -> Boolean = { false }): List<OcrLine> {
     val boxes = detect(frame)
     if (boxes.isEmpty()) return emptyList()
 
     val vertical = boxes.map { it.height >= 1.5f * it.width && it.height > 2 * options.minLineHeight }
     val core = recognizers.first()
     val results = Array(boxes.size) { CtcDecoder.Result("", 0f) }
-    recognizeBatch(core, frame, boxes, vertical, boxes.indices.toList(), results)
+    recognizeBatch(core, frame, boxes, vertical, boxes.indices.toList(), results, cancelled)
 
     if (recognizers.size > 1) {
       val retry = boxes.indices.filter { results[it].confidence < options.retryBelowConfidence }
       if (retry.isNotEmpty()) {
         for (addon in recognizers.drop(1)) {
           val alt = Array(boxes.size) { CtcDecoder.Result("", 0f) }
-          recognizeBatch(addon, frame, boxes, vertical, retry, alt)
+          recognizeBatch(addon, frame, boxes, vertical, retry, alt, cancelled)
           for (i in retry) if (alt[i].confidence > results[i].confidence) results[i] = alt[i]
         }
       }
@@ -113,7 +115,7 @@ class PaddleOcr(
 
   private fun recognizeBatch(
     rec: Recognizer, frame: Frame, boxes: List<Box>, vertical: List<Boolean>,
-    indices: List<Int>, out: Array<CtcDecoder.Result>,
+    indices: List<Int>, out: Array<CtcDecoder.Result>, cancelled: () -> Boolean,
   ) {
     fun ratio(i: Int): Float {
       val b = boxes[i]
@@ -122,6 +124,7 @@ class PaddleOcr(
     // Sorting by aspect ratio keeps padding small inside each batch (as PaddleOCR does).
     val order = indices.sortedBy(::ratio)
     for (chunk in order.chunked(BATCH)) {
+      if (cancelled()) throw CancellationException("recognition cancelled")
       val maxRatio = max(BASE_RATIO, chunk.maxOf(::ratio))
       val batchWidth = ceil(REC_HEIGHT * maxRatio).toInt().coerceAtMost(MAX_REC_WIDTH)
       val data = FloatArray(chunk.size * 3 * REC_HEIGHT * batchWidth)

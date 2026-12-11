@@ -18,6 +18,7 @@ import com.eillance.screentranslate.translate.BergamotTranslator
 import com.eillance.screentranslate.translate.MissingModelException
 import com.eillance.screentranslate.translate.RoutePlanner
 import java.io.Closeable
+import java.util.concurrent.CancellationException
 
 data class TranslatedBlock(
   val block: TextBlock,
@@ -61,13 +62,18 @@ class TranslationPipeline(
     override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>) = size > 2000
   }
 
-  fun process(frame: Frame): PipelineResult {
+  /**
+   * @param cancelled checked between the steps; when it turns true the work stops early with a
+   *   [CancellationException], so a cancelled request frees the worker soon.
+   */
+  fun process(frame: Frame, cancelled: () -> Boolean = { false }): PipelineResult {
     val s = settings.current
     val ocr = ensureOcr(s)
 
     val t0 = SystemClock.elapsedRealtime()
-    val blocks = LayoutAnalyzer.group(ocr.recognize(frame))
+    val blocks = LayoutAnalyzer.group(ocr.recognize(frame, cancelled))
     val t1 = SystemClock.elapsedRealtime()
+    checkNotCancelled(cancelled)
 
     val texts = blocks.map { it.text }
     val languages: List<String?> = if (s.autoDetect) {
@@ -76,6 +82,7 @@ class TranslationPipeline(
       texts.map { if (ScriptDetector.analyze(it).letters == 0) null else s.fallbackSourceLanguage }
     }
     val t2 = SystemClock.elapsedRealtime()
+    checkNotCancelled(cancelled)
 
     val translations = arrayOfNulls<String>(blocks.size)
     val missing = HashSet<Pair<String, String>>()
@@ -83,6 +90,7 @@ class TranslationPipeline(
       .groupBy { languages[it]!! }
 
     for ((lang, indices) in byLanguage) {
+      checkNotCancelled(cancelled)
       val todo = indices.filter { cache["$lang>${s.targetLanguage}|${texts[it]}"]?.also { hit -> translations[it] = hit } == null }
       if (todo.isEmpty()) continue
       try {
@@ -106,6 +114,10 @@ class TranslationPipeline(
       missingModels = missing,
       timings = PipelineResult.Timings(t1 - t0, t2 - t1, t3 - t2),
     )
+  }
+
+  private fun checkNotCancelled(cancelled: () -> Boolean) {
+    if (cancelled()) throw CancellationException("translation cancelled")
   }
 
   private fun ensureOcr(s: AppSettings): PaddleOcr {

@@ -16,7 +16,8 @@ import kotlin.math.abs
 
 /**
  * The floating buttons, stacked vertically in one window so they move together.
- * Tap = the button's action, long-press on translate = switch mode, drag anywhere = move.
+ * Tap = the button's action (on the busy translate button: cancel), long-press on translate =
+ * switch mode, drag anywhere = move.
  * When [collapsed] the view is a small bump on the screen edge instead: tap = expand, drag = move
  * it up or down. Its touch area reaches further in than the drawn bump, past edge zones that
  * some phones keep for themselves (e.g. Sony's Side Sense).
@@ -35,8 +36,13 @@ class FloatingControlsView(
   var actions: List<FloatingAction> = listOf(FloatingAction.TRANSLATE)
     set(value) { field = value; contentDescription = value.joinToString { it.label }; invalidate() }
 
+  /** Working: the translate button spins, and a tap on it cancels. */
   var busy = false
-    set(value) { field = value; invalidate() }
+    set(value) {
+      field = value
+      if (!collapsed) contentDescription = actions.joinToString { it.label }
+      invalidate()
+    }
 
   var continuous = false
     set(value) { field = value; invalidate() }
@@ -242,7 +248,7 @@ class FloatingControlsView(
   private val FloatingAction.label: String
     get() = when (this) {
       FloatingAction.STOP_RECORDING -> "Stop screen recording"
-      FloatingAction.TRANSLATE -> "Translate the screen"
+      FloatingAction.TRANSLATE -> if (busy) "Stop translating" else "Translate the screen"
       FloatingAction.DISMISS -> "Dismiss the translation"
       FloatingAction.SCREENSHOT -> "Share a screenshot"
     }

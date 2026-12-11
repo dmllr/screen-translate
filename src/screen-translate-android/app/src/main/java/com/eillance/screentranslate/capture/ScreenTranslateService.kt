@@ -53,6 +53,7 @@ import com.eillance.screentranslate.pipeline.PipelineResult
 import com.eillance.screentranslate.settings.TranslateMode
 import com.eillance.screentranslate.share.ScreenshotSharer
 import com.eillance.screentranslate.ui.MainActivity
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -63,9 +64,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Service holding the floating buttons, the overlay windows and, while it runs, the screen
@@ -80,6 +83,7 @@ import java.util.concurrent.Executors
  * no recording ([FloatingButtons.routeFor]).
  *
  * Tap mode:        translate → hide our windows → grab a clean frame → OCR + translate → show.
+ *                  Tapping the button again while it works cancels the translation.
  * Continuous mode: poll recorded frames and compare them with a reference captured with the
  *                  current translations showing; when the content changes and then settles,
  *                  re-translate. See [ChangeDetector].
@@ -106,6 +110,8 @@ class ScreenTranslateService : Service() {
   /** Set while the consent dialog is up: translate once recording has started. */
   private var awaitingConsent = false
   private var continuousJob: Job? = null
+  /** A tap-mode translation in progress; tapping the busy button cancels it. */
+  private var translateJob: Job? = null
   private var busy = false
     set(value) {
       field = value
@@ -250,7 +256,7 @@ class ScreenTranslateService : Service() {
 
   private fun onAction(action: FloatingAction) {
     when (action) {
-      FloatingAction.TRANSLATE -> translate()
+      FloatingAction.TRANSLATE -> if (translateJob?.isActive == true) cancelTranslation() else translate()
       FloatingAction.DISMISS -> clearOverlay()
       FloatingAction.STOP_RECORDING -> stopRecording()
       FloatingAction.SCREENSHOT -> offerScreenshot()
@@ -262,8 +268,22 @@ class ScreenTranslateService : Service() {
       CaptureRoute.START_RECORDING -> requestRecording()
       CaptureRoute.RECORDING, CaptureRoute.ASSIST ->
         if (continuous) reference = null  // force a refresh on the next tick
-        else scope.launch { translateOnce() }
+        else launchTranslation()
     }
+  }
+
+  private fun launchTranslation(startDelayMs: Long = 0) {
+    if (translateJob?.isActive == true) return
+    translateJob = scope.launch {
+      delay(startDelayMs)
+      translateOnce()
+    }
+  }
+
+  /** Stops at once: the windows come back and nothing is shown; the worker drops the rest. */
+  private fun cancelTranslation() {
+    translateJob?.cancel()
+    translateJob = null
   }
 
   /** The assist gesture: always a fresh translation, even if one is showing. */
@@ -374,11 +394,8 @@ class ScreenTranslateService : Service() {
         continuousJob?.cancel()
         continuousJob = scope.launch { continuousLoop() }
       } else {
-        scope.launch {
-          // Let the consent dialog and its activity animate away before the first capture.
-          delay(CONSENT_DIALOG_SETTLE_MS)
-          translateOnce()
-        }
+        // Let the consent dialog and its activity animate away before the first capture.
+        launchTranslation(startDelayMs = CONSENT_DIALOG_SETTLE_MS)
       }
     }
   }
@@ -435,6 +452,8 @@ class ScreenTranslateService : Service() {
       } else {
         toast("No text found")
       }
+    } catch (e: CancellationException) {
+      throw e
     } catch (e: NotReadyException) {
       toast(e.message ?: "Models missing")
     } catch (e: Exception) {
@@ -519,6 +538,8 @@ class ScreenTranslateService : Service() {
     } catch (e: NotReadyException) {
       toast(e.message ?: "Models missing")
       app.settings.update { it.copy(mode = TranslateMode.TAP) }
+    } catch (e: CancellationException) {
+      throw e
     } catch (e: Exception) {
       Log.e(TAG, "continuous refresh failed", e)
     } finally {
@@ -529,9 +550,25 @@ class ScreenTranslateService : Service() {
   /** Runs the pipeline on the worker; the models load on first use and unload when idle. */
   private suspend fun process(frame: Frame): PipelineResult =
     try {
-      withContext(worker) { app.pipeline.process(frame) }
+      onWorker { cancelled -> app.pipeline.process(frame, cancelled) }
     } finally {
       unloadTimer.restart()
+    }
+
+  /**
+   * Runs [block] on the worker. Unlike withContext, cancelling the caller returns at once instead
+   * of waiting for native code that cannot be interrupted; [block] is told through its argument
+   * and stops at its next check.
+   */
+  private suspend fun <T> onWorker(block: (cancelled: () -> Boolean) -> T): T =
+    suspendCancellableCoroutine { cont ->
+      val cancelled = AtomicBoolean(false)
+      cont.invokeOnCancellation { cancelled.set(true) }
+      worker.executor.execute {
+        if (cancelled.get()) return@execute
+        // Ignored if the caller was cancelled meanwhile.
+        cont.resumeWith(runCatching { block(cancelled::get) })
+      }
     }
 
   // --- rendering ----------------------------------------------------------------------------
