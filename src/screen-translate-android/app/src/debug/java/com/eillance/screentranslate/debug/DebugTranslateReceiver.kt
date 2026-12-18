@@ -37,7 +37,7 @@ class DebugTranslateReceiver : BroadcastReceiver() {
           val bmp = android.graphics.BitmapFactory.decodeFile(image) ?: error("cannot decode $image")
           val px = IntArray(bmp.width * bmp.height).also { bmp.getPixels(it, 0, bmp.width, 0, 0, bmp.width, bmp.height) }
           val result = context.app.pipeline.process(com.eillance.screentranslate.ocr.Frame(px, bmp.width, bmp.height))
-          Log.i(TAG, "pipeline: ${result.blocks.size} blocks, timings=${result.timings}, missing=${result.missingModels}")
+          Log.i(TAG, "pipeline: ${result.blocks.size} blocks, unreadable=${result.unreadableLines}, timings=${result.timings}, missing=${result.missingModels}")
           result.blocks.forEach { b -> Log.i(TAG, "  [${b.sourceLanguage}] \"${b.block.text}\" → \"${b.translation}\"") }
           Log.i(TAG, "pipeline done ms")
         } catch (e: Throwable) {

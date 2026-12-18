@@ -29,6 +29,9 @@ data class OcrLine(
   val vertical: Boolean,
 )
 
+/** What [PaddleOcr.recognize] read, and how many lines it found but no installed reader could read. */
+data class OcrResult(val lines: List<OcrLine>, val unreadable: Int)
+
 /** Lines grouped into a paragraph-like unit; the unit of translation. */
 data class TextBlock(
   val box: Box,

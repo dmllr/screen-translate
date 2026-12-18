@@ -1,5 +1,6 @@
 package com.eillance.screentranslate.models
 
+import com.eillance.screentranslate.lang.Languages
 import com.eillance.screentranslate.lang.Script
 
 /**
@@ -155,4 +156,20 @@ object StaticCatalog {
   val required: List<String> = listOf(DETECTOR_DEFAULT, RECOGNIZER_CORE, LANGUAGE_ID)
 
   val all: List<ModelPack> = detectors + recognizers + languageId
+
+  /**
+   * The add-on readers that [languageCodes] (e.g. the phone's languages, as Locale codes) need:
+   * one for each script the core reader cannot read.
+   */
+  fun readersFor(languageCodes: List<String>): List<ModelPack> {
+    val core = recognizers.first { it.id == RECOGNIZER_CORE }
+    return languageCodes
+      .mapNotNull { Languages.byCode(LOCALE_ALIASES[it] ?: it)?.script }
+      .filter { it !in core.scripts }
+      .mapNotNull { script -> recognizers.firstOrNull { script in it.scripts } }
+      .distinct()
+  }
+
+  /** Locale language codes that differ from ours. */
+  private val LOCALE_ALIASES = mapOf("iw" to "he", "in" to "id", "no" to "nb", "fil" to "tl", "zh" to "zh-Hans")
 }

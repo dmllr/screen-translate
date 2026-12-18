@@ -82,11 +82,19 @@ fun LanguagePicker(label: String, languages: List<Language>, selected: String, o
 
 /** One installable model with its state and install/delete action. */
 @Composable
-fun PackRow(pack: ModelPack, state: PackState?, onInstall: () -> Unit, onDelete: () -> Unit, title: String = pack.title) {
+fun PackRow(
+  pack: ModelPack,
+  state: PackState?,
+  onInstall: () -> Unit,
+  onDelete: () -> Unit,
+  title: String = pack.title,
+  note: String? = null,
+) {
   Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
     Row(verticalAlignment = Alignment.CenterVertically) {
       Column(Modifier.weight(1f)) {
         Text(title, style = MaterialTheme.typography.bodyLarge)
+        note?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary) }
         Text(
           "${pack.description} · ${formatSize(pack.totalSize)}",
           style = MaterialTheme.typography.bodySmall,

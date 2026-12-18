@@ -21,7 +21,10 @@ class Frame(val argb: IntArray, val width: Int, val height: Int)
 data class OcrOptions(
   /** Longest side fed to the detector. Higher finds smaller text but is slower. */
   val detectorMaxSide: Int = 1280,
-  /** Lines below this confidence from the core recognizer are retried with add-on recognizers. */
+  /**
+   * Lines below this confidence from the core recognizer are retried with add-on recognizers, as
+   * are lines that look incomplete ([Readings.looksIncomplete]).
+   */
   val retryBelowConfidence: Float = 0.80f,
   /** Lines below this final confidence are dropped. */
   val minConfidence: Float = 0.50f,
@@ -68,9 +71,9 @@ class PaddleOcr(
   }
 
   /** @param cancelled checked between batches; when it turns true, throws [CancellationException]. */
-  fun recognize(frame: Frame, cancelled: () -> Boolean = { false }): List<OcrLine> {
+  fun recognize(frame: Frame, cancelled: () -> Boolean = { false }): OcrResult {
     val boxes = detect(frame)
-    if (boxes.isEmpty()) return emptyList()
+    if (boxes.isEmpty()) return OcrResult(emptyList(), unreadable = 0)
 
     val vertical = boxes.map { it.height >= 1.5f * it.width && it.height > 2 * options.minLineHeight }
     val core = recognizers.first()
@@ -78,19 +81,25 @@ class PaddleOcr(
     recognizeBatch(core, frame, boxes, vertical, boxes.indices.toList(), results, cancelled)
 
     if (recognizers.size > 1) {
-      val retry = boxes.indices.filter { results[it].confidence < options.retryBelowConfidence }
+      val retry = boxes.indices.filter {
+        results[it].confidence < options.retryBelowConfidence || Readings.looksIncomplete(results[it].text, boxes[it], vertical[it])
+      }
       if (retry.isNotEmpty()) {
         for (addon in recognizers.drop(1)) {
           val alt = Array(boxes.size) { CtcDecoder.Result("", 0f) }
           recognizeBatch(addon, frame, boxes, vertical, retry, alt, cancelled)
-          for (i in retry) if (alt[i].confidence > results[i].confidence) results[i] = alt[i]
+          for (i in retry) {
+            if (Readings.isBetter(alt[i], results[i], boxes[i], vertical[i], options.minConfidence)) results[i] = alt[i]
+          }
         }
       }
     }
 
-    return boxes.indices
+    val lines = boxes.indices
       .filter { results[it].text.isNotBlank() && results[it].confidence >= options.minConfidence }
       .map { OcrLine(boxes[it], results[it].text, results[it].confidence, vertical[it]) }
+    // Found as text, but no reader had the letters for it: likely a script without its reader.
+    return OcrResult(lines, unreadable = results.count { it.text.isBlank() })
   }
 
   /** Text boxes in frame coordinates. */

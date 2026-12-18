@@ -57,6 +57,16 @@ fun ModelsScreen(contentPadding: PaddingValues, modifier: Modifier = Modifier) {
     // Directions touching the target language first.
     .sortedWith(compareBy({ if (it.to == target || it.from == target) 0 else 1 }, { Languages.name(it.from!!) }, { Languages.name(it.to!!) }))
 
+  val recommended = remember { app.models.recommendedReaders().map { it.id }.toSet() }
+  // The core reader, then the ones the phone's languages need.
+  val ocrPacks = StaticCatalog.detectors + StaticCatalog.recognizers.sortedBy {
+    when (it.id) {
+      StaticCatalog.RECOGNIZER_CORE -> 0
+      in recommended -> 1
+      else -> 2
+    }
+  }
+
   val layoutDirection = LocalLayoutDirection.current
   LazyColumn(
     modifier = modifier.fillMaxSize(),
@@ -70,8 +80,13 @@ fun ModelsScreen(contentPadding: PaddingValues, modifier: Modifier = Modifier) {
   ) {
     item { Header("Text recognition (OCR)") }
     item { Credit("PaddleOCR models by PaddlePaddle · Apache-2.0 · downloaded from huggingface.co/PaddlePaddle") }
-    items(StaticCatalog.detectors + StaticCatalog.recognizers, key = { it.id }) { pack ->
-      PackRow(pack, states[pack.id], onInstall = { app.install(pack) }, onDelete = { app.models.delete(pack.id) })
+    items(ocrPacks, key = { it.id }) { pack ->
+      PackRow(
+        pack, states[pack.id],
+        onInstall = { app.install(pack) },
+        onDelete = { app.models.delete(pack.id) },
+        note = if (pack.id in recommended) "Recommended for your phone's languages" else null,
+      )
     }
     item { HorizontalDivider() }
     item { Header("Language identification") }

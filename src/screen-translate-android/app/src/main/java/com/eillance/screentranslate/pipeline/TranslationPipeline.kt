@@ -34,6 +34,8 @@ data class PipelineResult(
   val blocks: List<TranslatedBlock>,
   /** Directions that would have been needed but are not installed, e.g. ("ko", "en"). */
   val missingModels: Set<Pair<String, String>>,
+  /** Lines found on screen that no installed text reader could read. */
+  val unreadableLines: Int,
   val timings: Timings,
 ) {
   data class Timings(val ocrMs: Long, val langIdMs: Long, val translateMs: Long)
@@ -72,7 +74,8 @@ class TranslationPipeline(
     val ocr = ensureOcr(s)
 
     val t0 = SystemClock.elapsedRealtime()
-    val blocks = LayoutAnalyzer.group(ocr.recognize(frame, cancelled))
+    val read = ocr.recognize(frame, cancelled)
+    val blocks = LayoutAnalyzer.group(read.lines)
     val t1 = SystemClock.elapsedRealtime()
     checkNotCancelled(cancelled)
 
@@ -84,6 +87,7 @@ class TranslationPipeline(
         frameHeight = frame.height,
         blocks = blocks.map { TranslatedBlock(it, sourceLanguage = null, translation = null) },
         missingModels = emptySet(),
+        unreadableLines = read.unreadable,
         timings = PipelineResult.Timings(t1 - t0, 0, 0),
       )
     }
@@ -123,6 +127,7 @@ class TranslationPipeline(
       frameHeight = frame.height,
       blocks = blocks.mapIndexed { i, b -> TranslatedBlock(b, languages[i], translations[i]) },
       missingModels = missing,
+      unreadableLines = read.unreadable,
       timings = PipelineResult.Timings(t1 - t0, t2 - t1, t3 - t2),
     )
   }

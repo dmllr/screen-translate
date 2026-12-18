@@ -627,10 +627,11 @@ class ScreenTranslateService : Service() {
         else -> null
       }
     }
-    val banner = result.missingModels.takeIf { it.isNotEmpty() }?.let { missing ->
+    val missingModels = result.missingModels.takeIf { it.isNotEmpty() }?.let { missing ->
       "Missing translation models: " + missing.joinToString { "${Languages.name(it.first)} → ${Languages.name(it.second)}" } +
         ". Install them in Copy & Translate."
     }
+    val banner = listOfNotNull(missingModels, unreadableHint(result)).joinToString("\n").ifEmpty { null }
     overlay.translations.show(items, result.frameWidth, result.frameHeight, banner, app.settings.current.overlayOpacity)
     val showing = items.isNotEmpty() || banner != null
     shown = if (showing) Shown(frame) else null
@@ -641,11 +642,24 @@ class ScreenTranslateService : Service() {
   /** Copy mode: mark every block found, to tap and copy. */
   private fun renderMarks(result: PipelineResult, frame: Frame): Boolean {
     val items = result.blocks.filter { it.block.text.isNotBlank() }.map(::markOf)
-    overlay.translations.show(items, result.frameWidth, result.frameHeight, null, 1f)
-    val showing = items.isNotEmpty()
+    val banner = unreadableHint(result)
+    overlay.translations.show(items, result.frameWidth, result.frameHeight, banner, 1f)
+    val showing = items.isNotEmpty() || banner != null
     shown = if (showing) Shown(frame) else null
     refreshControls()
     return showing
+  }
+
+  /**
+   * Names the readers to get when text was found that no installed reader could read, if the
+   * phone's languages need readers that are missing. Otherwise null: the text may be an icon.
+   */
+  private fun unreadableHint(result: PipelineResult): String? {
+    if (result.unreadableLines == 0) return null
+    val missing = app.models.recommendedReaders().filterNot { app.models.isInstalled(it.id) }
+    if (missing.isEmpty()) return null
+    return "Some text could not be read. Get " + missing.joinToString { "“${it.title}”" } +
+      " under Models in Copy & Translate."
   }
 
   private fun markOf(tb: TranslatedBlock) = OverlayItem(tb.block.box, tb.block.text, tb.block.text, 0, 0, mark = true)

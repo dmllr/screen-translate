@@ -1,6 +1,7 @@
 package com.eillance.screentranslate.models
 
 import android.content.Context
+import android.os.LocaleList
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -65,6 +66,12 @@ class ModelRepository(context: Context, private val downloader: Downloader = Dow
     StaticCatalog.required.filterNot(::isInstalled).map { id -> StaticCatalog.all.first { it.id == id } }
 
   fun installedRecognizers(): List<ModelPack> = StaticCatalog.recognizers.filter { isInstalled(it.id) }
+
+  /** The add-on text readers the phone's languages need, installed or not. */
+  fun recommendedReaders(): List<ModelPack> {
+    val locales = LocaleList.getDefault()
+    return StaticCatalog.readersFor(List(locales.size()) { locales[it].language })
+  }
 
   fun findPack(id: String): ModelPack? =
     StaticCatalog.all.firstOrNull { it.id == id } ?: _translationPacks.value.firstOrNull { it.id == id }
