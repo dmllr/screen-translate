@@ -68,8 +68,9 @@ class TranslationPipeline(
   /**
    * @param cancelled checked between the steps; when it turns true the work stops early with a
    *   [CancellationException], so a cancelled request frees the worker soon.
+   * @param translate false only finds the text, as copy mode does.
    */
-  fun process(frame: Frame, cancelled: () -> Boolean = { false }): PipelineResult {
+  fun process(frame: Frame, cancelled: () -> Boolean = { false }, translate: Boolean = settings.current.translationOn): PipelineResult {
     val s = settings.current
     val ocr = ensureOcr(s)
 
@@ -80,7 +81,7 @@ class TranslationPipeline(
     checkNotCancelled(cancelled)
 
     val texts = blocks.map { it.text }
-    if (!s.translationOn) {
+    if (!translate) {
       Log.d(TAG, "blocks=${blocks.size} ocr=${t1 - t0}ms (copy mode)")
       return PipelineResult(
         frameWidth = frame.width,

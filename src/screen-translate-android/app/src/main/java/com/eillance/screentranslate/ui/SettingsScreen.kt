@@ -163,6 +163,8 @@ private fun AssistantSection() {
         Text(if (s.translationOn) "Translate right away" else "Find text right away")
         Text(
           when {
+            !s.assistTranslates && s.translationOn ->
+              "The assist gesture shows the buttons and marks the text on screen, to copy. To translate, close the marks and tap the main button."
             !s.assistTranslates ->
               "The assist gesture only shows the buttons, for example to share a screenshot. Tap the main button when you need it."
             s.translationOn -> "The assist gesture shows the buttons and translates the screen."

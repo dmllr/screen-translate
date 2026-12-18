@@ -100,8 +100,8 @@ class ScreenTranslateService : Service() {
 
   private class Recording(val projection: MediaProjection, val capturer: ScreenCapturer)
 
-  /** The clean frame and the translations drawn over it, for copying and sharing. */
-  private class Shown(val frame: Frame)
+  /** The clean frame and what is drawn over it, for copying and sharing; [translated] or only marked. */
+  private class Shown(val frame: Frame, val translated: Boolean)
 
   private sealed interface Capture {
     class Taken(val frame: Frame) : Capture
@@ -113,6 +113,8 @@ class ScreenTranslateService : Service() {
   private var recording: Recording? = null
   /** Set while the consent dialog is up: translate once recording has started. */
   private var awaitingConsent = false
+  /** The run waiting for the recording consent only finds the text. */
+  private var findOnlyAfterConsent = false
   private var continuousJob: Job? = null
   /** A tap-mode translation in progress; tapping the busy button cancels it. */
   private var translateJob: Job? = null
@@ -266,20 +268,24 @@ class ScreenTranslateService : Service() {
     }
   }
 
-  private fun translate() {
+  /** @param findOnly only find the text to copy, even with translation on. */
+  private fun translate(findOnly: Boolean = false) {
     when (route) {
-      CaptureRoute.START_RECORDING -> requestRecording()
+      CaptureRoute.START_RECORDING -> {
+        findOnlyAfterConsent = findOnly
+        requestRecording()
+      }
       CaptureRoute.RECORDING, CaptureRoute.ASSIST ->
         if (continuous) reference = null  // force a refresh on the next tick
-        else launchTranslation()
+        else launchTranslation(findOnly = findOnly)
     }
   }
 
-  private fun launchTranslation(startDelayMs: Long = 0) {
+  private fun launchTranslation(startDelayMs: Long = 0, findOnly: Boolean = false) {
     if (translateJob?.isActive == true) return
     translateJob = scope.launch {
       delay(startDelayMs)
-      translateOnce()
+      translateOnce(findOnly)
     }
   }
 
@@ -290,28 +296,31 @@ class ScreenTranslateService : Service() {
   }
 
   /**
-   * The assist gesture brings the buttons, and translates too unless the user only wants the
-   * buttons (to share a screenshot, say).
+   * The assist gesture brings the buttons, and translates too. Without "translate right away"
+   * it only finds the text to copy, and the translate button translates; in copy mode it then
+   * only brings the buttons (to share a screenshot, say).
    */
   private fun onAssistGesture() {
-    val alsoTranslate = app.settings.current.assistTranslates
+    val s = app.settings.current
+    val findOnly = !s.assistTranslates
+    val act = s.assistTranslates || s.translationOn
     when {
-      overlay.isAttached -> if (alsoTranslate) translateAgain() else {
+      overlay.isAttached -> if (act) translateAgain(findOnly) else {
         overlay.expand()
         collapseTimer.restart()
       }
       // The hidden on-demand buttons stand in for the bump: come back (and translate).
-      onDemand -> if (showControls(remember = false) && alsoTranslate) translateAgain()
+      onDemand -> if (showControls(remember = false) && act) translateAgain(findOnly)
       else -> showControls()
     }
   }
 
-  /** A fresh translation, even if one is showing. */
-  private fun translateAgain() {
+  /** A fresh translation (or text search), even if one is showing. */
+  private fun translateAgain(findOnly: Boolean = false) {
     overlay.expand()
     collapseTimer.restart()
     if (!continuous && overlay.translations.isShowingSomething) clearOverlay()
-    translate()
+    translate(findOnly)
   }
 
   private fun toggleMode() {
@@ -374,8 +383,8 @@ class ScreenTranslateService : Service() {
       scope.launch { shareFreshScreenshot() }
       return
     }
-    // Copy mode draws no translations: the screen as it is, without the marks.
-    if (!translating) {
+    // Only marks: the screen as it is, without them.
+    if (!current.translated) {
       scope.launch { share(current.frame.toBitmap()) }
       return
     }
@@ -433,7 +442,7 @@ class ScreenTranslateService : Service() {
         continuousJob = scope.launch { continuousLoop() }
       } else {
         // Let the consent dialog and its activity animate away before the first capture.
-        launchTranslation(startDelayMs = CONSENT_DIALOG_SETTLE_MS)
+        launchTranslation(startDelayMs = CONSENT_DIALOG_SETTLE_MS, findOnly = findOnlyAfterConsent)
       }
     }
   }
@@ -476,16 +485,17 @@ class ScreenTranslateService : Service() {
 
   // --- tap mode -----------------------------------------------------------------------------
 
-  private suspend fun translateOnce() {
+  private suspend fun translateOnce(findOnly: Boolean = false) {
     if (busy) return
     busy = true
+    val translate = translating && !findOnly
     try {
       val frame = when (val capture = captureClean()) {
         is Capture.Taken -> capture.frame
         is Capture.Failed -> { toast(capture.message); return }
       }
-      val result = process(frame)
-      if (render(result, frame)) {
+      val result = process(frame, translate)
+      if (render(result, frame, translate)) {
         overlay.setLayerMode(LayerMode.INTERACTIVE)
       } else {
         toast("No text found")
@@ -496,7 +506,7 @@ class ScreenTranslateService : Service() {
       toast(e.message ?: "Models missing")
     } catch (e: Exception) {
       Log.e(TAG, "translation failed", e)
-      toast((if (translating) "Translation failed: " else "Finding text failed: ") + e.message)
+      toast((if (translate) "Translation failed: " else "Finding text failed: ") + e.message)
     } finally {
       busy = false
       refreshControls()
@@ -586,9 +596,9 @@ class ScreenTranslateService : Service() {
   }
 
   /** Runs the pipeline on the worker; the models load on first use and unload when idle. */
-  private suspend fun process(frame: Frame): PipelineResult =
+  private suspend fun process(frame: Frame, translate: Boolean = translating): PipelineResult =
     try {
-      onWorker { cancelled -> app.pipeline.process(frame, cancelled) }
+      onWorker { cancelled -> app.pipeline.process(frame, cancelled, translate) }
     } finally {
       unloadTimer.restart()
     }
@@ -612,8 +622,9 @@ class ScreenTranslateService : Service() {
   // --- rendering ----------------------------------------------------------------------------
 
   /** @return true if anything is displayed. */
-  private fun render(result: PipelineResult, frame: Frame): Boolean {
-    if (!translating) return renderMarks(result, frame)
+  /** @param translated whether [result] was translated, or only found the text (copy mode). */
+  private fun render(result: PipelineResult, frame: Frame, translated: Boolean = translating): Boolean {
+    if (!translated) return renderMarks(result, frame)
     val items = result.blocks.mapNotNull { tb ->
       val text = tb.translation?.takeIf { it.isNotBlank() }
       when {
@@ -634,7 +645,7 @@ class ScreenTranslateService : Service() {
     val banner = listOfNotNull(missingModels, unreadableHint(result)).joinToString("\n").ifEmpty { null }
     overlay.translations.show(items, result.frameWidth, result.frameHeight, banner, app.settings.current.overlayOpacity)
     val showing = items.isNotEmpty() || banner != null
-    shown = if (showing) Shown(frame) else null
+    shown = if (showing) Shown(frame, translated = true) else null
     refreshControls()
     return showing
   }
@@ -645,7 +656,7 @@ class ScreenTranslateService : Service() {
     val banner = unreadableHint(result)
     overlay.translations.show(items, result.frameWidth, result.frameHeight, banner, 1f)
     val showing = items.isNotEmpty() || banner != null
-    shown = if (showing) Shown(frame) else null
+    shown = if (showing) Shown(frame, translated = false) else null
     refreshControls()
     return showing
   }
