@@ -50,6 +50,7 @@ import com.eillance.screentranslate.overlay.OverlayItem
 import com.eillance.screentranslate.overlay.TranslationOverlayView
 import com.eillance.screentranslate.pipeline.NotReadyException
 import com.eillance.screentranslate.pipeline.PipelineResult
+import com.eillance.screentranslate.pipeline.TranslatedBlock
 import com.eillance.screentranslate.settings.TranslateMode
 import com.eillance.screentranslate.share.ScreenshotSharer
 import com.eillance.screentranslate.ui.MainActivity
@@ -84,6 +85,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  *
  * Tap mode:        translate → hide our windows → grab a clean frame → OCR + translate → show.
  *                  Tapping the button again while it works cancels the translation.
+ *                  Text left untranslated (already in the target language) is marked, to copy.
  * Copy mode:       translation is off; the same, but the found text blocks are only marked, to
  *                  copy them. No language detection or translation model is loaded.
  * Continuous mode: poll recorded frames and compare them with a reference captured with the
@@ -344,7 +346,7 @@ class ScreenTranslateService : Service() {
   }
 
   private fun offerCopy(item: OverlayItem, screenBox: Box) {
-    val choices = if (translating) {
+    val choices = if (!item.mark) {
       listOf(
         Choice("Copy original") { copy("Original text", item.original) },
         Choice("Copy translation") { copy("Translation", item.text) },
@@ -613,9 +615,17 @@ class ScreenTranslateService : Service() {
   private fun render(result: PipelineResult, frame: Frame): Boolean {
     if (!translating) return renderMarks(result, frame)
     val items = result.blocks.mapNotNull { tb ->
-      val text = tb.translation?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-      val (bg, fg) = TranslationOverlayView.colorsFor(frame, tb.block.box)
-      OverlayItem(tb.block.box, text, tb.block.text, bg, fg)
+      val text = tb.translation?.takeIf { it.isNotBlank() }
+      when {
+        text != null -> {
+          val (bg, fg) = TranslationOverlayView.colorsFor(frame, tb.block.box)
+          OverlayItem(tb.block.box, text, tb.block.text, bg, fg)
+        }
+        // Not translated (already in the target language, say): still marked, to copy. Continuous
+        // mode lets taps through, so a mark there would only be in the way.
+        !continuous && tb.block.text.isNotBlank() -> markOf(tb)
+        else -> null
+      }
     }
     val banner = result.missingModels.takeIf { it.isNotEmpty() }?.let { missing ->
       "Missing translation models: " + missing.joinToString { "${Languages.name(it.first)} → ${Languages.name(it.second)}" } +
@@ -630,15 +640,15 @@ class ScreenTranslateService : Service() {
 
   /** Copy mode: mark every block found, to tap and copy. */
   private fun renderMarks(result: PipelineResult, frame: Frame): Boolean {
-    val items = result.blocks.filter { it.block.text.isNotBlank() }.map { tb ->
-      OverlayItem(tb.block.box, tb.block.text, tb.block.text, 0, 0)
-    }
-    overlay.translations.show(items, result.frameWidth, result.frameHeight, null, 1f, highlight = true)
+    val items = result.blocks.filter { it.block.text.isNotBlank() }.map(::markOf)
+    overlay.translations.show(items, result.frameWidth, result.frameHeight, null, 1f)
     val showing = items.isNotEmpty()
     shown = if (showing) Shown(frame) else null
     refreshControls()
     return showing
   }
+
+  private fun markOf(tb: TranslatedBlock) = OverlayItem(tb.block.box, tb.block.text, tb.block.text, 0, 0, mark = true)
 
   // --- lifecycle ----------------------------------------------------------------------------
 

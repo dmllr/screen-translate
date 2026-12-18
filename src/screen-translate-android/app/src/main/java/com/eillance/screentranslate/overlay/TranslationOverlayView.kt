@@ -18,14 +18,24 @@ import com.eillance.screentranslate.ocr.Frame
 import kotlin.math.max
 import kotlin.math.min
 
-/** What the overlay draws for one block, in frame coordinates, and the text it replaces. */
-data class OverlayItem(val box: Box, val text: String, val original: String, val background: Int, val foreground: Int)
+/**
+ * What the overlay draws for one block, in frame coordinates, and the text it replaces. A [mark]
+ * is only marked, its text left readable: a block found to copy, not translated.
+ */
+data class OverlayItem(
+  val box: Box,
+  val text: String,
+  val original: String,
+  val background: Int,
+  val foreground: Int,
+  val mark: Boolean = false,
+)
 
 /**
  * Full-screen view that paints translated text over the original text, on a background sampled
  * from around the original block so it blends into the app. When [interactive], each block shows
- * a small corner fold as a hint that it can be tapped. With [highlight] (copy mode) it only marks
- * the blocks, leaving their text readable.
+ * a small corner fold as a hint that it can be tapped. [OverlayItem.mark] blocks (all of them in
+ * copy mode, the untranslated ones otherwise) are only marked, leaving their text readable.
  */
 @SuppressLint("ViewConstructor")
 class TranslationOverlayView(context: Context) : View(context) {
@@ -35,7 +45,6 @@ class TranslationOverlayView(context: Context) : View(context) {
   private var frameH = 1
   private var banner: String? = null
   private var opacity = 0.92f
-  private var highlight = false
 
   private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
   private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
@@ -53,10 +62,8 @@ class TranslationOverlayView(context: Context) : View(context) {
   var interactive = false
     set(value) { field = value; invalidate() }
 
-  /** @param highlight mark the blocks instead of drawing [OverlayItem.text] over them. */
-  fun show(items: List<OverlayItem>, frameWidth: Int, frameHeight: Int, banner: String?, opacity: Float, highlight: Boolean = false) {
+  fun show(items: List<OverlayItem>, frameWidth: Int, frameHeight: Int, banner: String?, opacity: Float) {
     this.items = items
-    this.highlight = highlight
     this.frameW = max(1, frameWidth)
     this.frameH = max(1, frameHeight)
     this.banner = banner
@@ -81,16 +88,13 @@ class TranslationOverlayView(context: Context) : View(context) {
   /** [item]'s box in view coordinates, which are screen coordinates for this full-screen layer. */
   fun viewBoxOf(item: OverlayItem): Box = item.box.scaled(scaleX(), scaleY())
 
-  /** Draws the translations (no tap hints, no banner) over [bitmap], which has the frame's size. */
+  /** Draws the translations (no marks, no tap hints, no banner) over [bitmap], which has the frame's size. */
   fun renderOnto(bitmap: Bitmap) {
     drawItems(Canvas(bitmap), bitmap.width.toFloat() / frameW, bitmap.height.toFloat() / frameH, HashMap(), hints = false)
   }
 
   override fun onDraw(canvas: Canvas) {
-    if (highlight) {
-      drawHighlights(canvas)
-      return
-    }
+    drawMarks(canvas)
     drawItems(canvas, scaleX(), scaleY(), layoutCache, hints = interactive)
     banner?.let { drawBanner(canvas, it) }
   }
@@ -102,6 +106,7 @@ class TranslationOverlayView(context: Context) : View(context) {
     val alpha = (opacity * 255).toInt().coerceIn(0, 255)
     val pad = 2f * resources.displayMetrics.density
     for (item in items) {
+      if (item.mark) continue
       rect.set(item.box.left * sx, item.box.top * sy, item.box.right * sx, item.box.bottom * sy)
       rect.inset(-pad, -pad)
       bgPaint.color = item.background
@@ -118,9 +123,10 @@ class TranslationOverlayView(context: Context) : View(context) {
     }
   }
 
-  private fun drawHighlights(canvas: Canvas) {
+  private fun drawMarks(canvas: Canvas) {
     val pad = 2f * resources.displayMetrics.density
     for (item in items) {
+      if (!item.mark) continue
       rect.set(item.box.left * scaleX(), item.box.top * scaleY(), item.box.right * scaleX(), item.box.bottom * scaleY())
       rect.inset(-pad, -pad)
       canvas.drawRoundRect(rect, pad * 2, pad * 2, highlightFill)
