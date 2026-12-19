@@ -23,6 +23,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.provider.Settings
 import android.util.Log
+import android.view.Choreographer
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
@@ -520,9 +521,13 @@ class ScreenTranslateService : Service() {
       return when (route) {
         CaptureRoute.RECORDING -> {
           val cap = recording?.capturer ?: return Capture.Failed("Screen recording is off")
+          // Frames composed before our windows have really gone still show them, and while the
+          // screen animates they keep coming: only count frames from after the hide was drawn.
+          awaitDisplayFrames(HIDE_FRAMES)
           val gen = cap.generation
-          delay(16)
-          cap.captureAfter(gen)?.let(Capture::Taken) ?: Capture.Failed("Screen capture not ready yet")
+          // A still screen sends no new frame; the latest one is then already without our windows.
+          cap.captureAfter(gen, timeoutMs = STILL_SCREEN_WAIT_MS)?.let(Capture::Taken)
+            ?: Capture.Failed("Screen capture not ready yet")
         }
         CaptureRoute.ASSIST -> {
           // Assist screenshots give no frame signal: allow a couple of frames for our windows to go.
@@ -536,6 +541,18 @@ class ScreenTranslateService : Service() {
       }
     } finally {
       overlay.showAfterCapture()
+    }
+  }
+
+  /** Waits for [count] display frames to start (on the main thread). */
+  private suspend fun awaitDisplayFrames(count: Int) {
+    val choreographer = Choreographer.getInstance()
+    repeat(count) {
+      suspendCancellableCoroutine { cont ->
+        val callback = Choreographer.FrameCallback { cont.resumeWith(Result.success(Unit)) }
+        choreographer.postFrameCallback(callback)
+        cont.invokeOnCancellation { choreographer.removeFrameCallback(callback) }
+      }
     }
   }
 
@@ -754,6 +771,9 @@ class ScreenTranslateService : Service() {
     private const val CONSENT_DIALOG_SETTLE_MS = 400L
     private const val UNLOAD_MODELS_AFTER_MS = 10 * 60_000L
     private const val ASSIST_HIDE_MS = 50L
+    /** Display frames for hidden windows to leave the screen: drawn, then composed. */
+    private const val HIDE_FRAMES = 3
+    private const val STILL_SCREEN_WAIT_MS = 100L
     private const val ACTION_SHOW = "com.eillance.screentranslate.SHOW"
     private const val ACTION_HIDE = "com.eillance.screentranslate.HIDE"
     private const val ACTION_ASSIST_GESTURE = "com.eillance.screentranslate.ASSIST_GESTURE"
