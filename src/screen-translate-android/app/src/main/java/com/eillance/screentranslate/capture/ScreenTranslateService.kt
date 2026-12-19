@@ -62,6 +62,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.isActive
@@ -85,7 +86,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * no recording ([FloatingButtons.routeFor]).
  *
  * Tap mode:        translate → hide our windows → grab a clean frame → OCR + translate → show.
- *                  Tapping the button again while it works cancels the translation.
+ *                  Tapping the button again while it works cancels the translation; tapping
+ *                  share cancels it too and shares the screen as it was, without waiting.
  *                  Text left untranslated (already in the target language) is marked, to copy.
  * Copy mode:       translation is off; the same, but the found text blocks are only marked, to
  *                  copy them. No language detection or translation model is loaded.
@@ -136,6 +138,8 @@ class ScreenTranslateService : Service() {
     }
   }
   private var shown: Shown? = null
+  /** The clean frame the pipeline is reading, in either mode; sharing stops the reading and shares it. */
+  private var reading: Frame? = null
   private val changeDetector = ChangeDetector()
   /** The models take hundreds of MB; free them when nobody has translated for a while. */
   private val unloadTimer = IdleTimer(scope, UNLOAD_MODELS_AFTER_MS) {
@@ -379,6 +383,10 @@ class ScreenTranslateService : Service() {
   }
 
   private fun offerScreenshot() {
+    if (translateJob?.isActive == true || reading != null) {
+      stopAndShareOriginal()
+      return
+    }
     val current = shown
     if (current == null || !overlay.translations.isShowingSomething) {
       scope.launch { shareFreshScreenshot() }
@@ -400,12 +408,43 @@ class ScreenTranslateService : Service() {
     )
   }
 
+  /**
+   * Text is being found or translated: stop at once and share the screen as it was, without
+   * anything drawn over it. Continuous mode starts its loop over once the share sheet is up.
+   */
+  private fun stopAndShareOriginal() {
+    val frame = reading
+    val tap = translateJob?.takeIf { it.isActive }
+    val loop = continuousJob.takeIf { tap == null && frame != null }
+    translateJob = null
+    reading = null
+    scope.launch {
+      tap?.cancelAndJoin()
+      loop?.cancelAndJoin()
+      if (frame == null) {
+        // Not captured yet (the consent dialog was settling, say): take the screen now.
+        shareFreshScreenshot()
+      } else {
+        busy = true
+        try {
+          // Not on the worker: it may still be in native code that only stops at its next check.
+          share(withContext(Dispatchers.Default) { frame.toBitmap() })
+        } finally {
+          busy = false
+        }
+      }
+      if (loop != null && continuousJob === loop && continuous && recording != null) {
+        continuousJob = scope.launch { continuousLoop() }
+      }
+    }
+  }
+
   private suspend fun shareFreshScreenshot() {
     if (busy) return
     busy = true
     try {
       when (val capture = captureClean()) {
-        is Capture.Taken -> share(withContext(worker) { capture.frame.toBitmap() })
+        is Capture.Taken -> share(withContext(Dispatchers.Default) { capture.frame.toBitmap() })
         is Capture.Failed -> toast(capture.message)
       }
     } finally {
@@ -495,6 +534,7 @@ class ScreenTranslateService : Service() {
         is Capture.Taken -> capture.frame
         is Capture.Failed -> { toast(capture.message); return }
       }
+      reading = frame
       val result = process(frame, translate)
       if (render(result, frame, translate)) {
         overlay.setLayerMode(LayerMode.INTERACTIVE)
@@ -509,6 +549,7 @@ class ScreenTranslateService : Service() {
       Log.e(TAG, "translation failed", e)
       toast((if (translate) "Translation failed: " else "Finding text failed: ") + e.message)
     } finally {
+      reading = null
       busy = false
       refreshControls()
     }
@@ -590,6 +631,7 @@ class ScreenTranslateService : Service() {
       // The current translations stay up while the new ones are computed; they are hidden only
       // for the single clean frame, so there is no visible blank period.
       val frame = (captureClean() as? Capture.Taken)?.frame ?: return
+      reading = frame
       val result = process(frame)
       val cap = recording?.capturer ?: return
       if (!continuous) return
@@ -608,6 +650,7 @@ class ScreenTranslateService : Service() {
     } catch (e: Exception) {
       Log.e(TAG, "continuous refresh failed", e)
     } finally {
+      reading = null
       busy = false
     }
   }
